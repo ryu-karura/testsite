@@ -1,0 +1,9 @@
+.env
+**/secrets/
+**/certs/*.crt
+**/certs/*.key
+**/certs/*.p12
+**/gateway/keys/
+**/results/
+build/
+.gradle/
