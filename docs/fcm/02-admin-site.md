@@ -4,7 +4,9 @@
 
 ## 1. 概要
 
-- 公開サイトと同一アプリ・同一ドメインの **別 URL パス** `🔴［重要: 例 /admin ］` で提供。
+- 利用者向け静的サイトと **同一ドメインの別 URL パス** `/admin` で提供（Caddy が `/admin`・`/admin/*` のみ管理アプリへ転送）。
+- 管理アプリは **`/admin` 専用**。それ以外のパスは 403（✅）。
+- データは Firestore を Firebase Admin SDK で読み書きする（セキュリティルールの対象外）。
 - **HTTP Digest 認証**（RFC 7616）で保護する。
 
 ## 2. Digest 認証の実装方式
@@ -30,7 +32,7 @@
 実装: [`fcm-test/app/src/main/java/com/example/fcmtest/config/SecurityConfig.java`](../../fcm-test/app/src/main/java/com/example/fcmtest/config/SecurityConfig.java)
 
 - `@Order(1)` 管理チェーン: `securityMatcher("/admin/**", "/admin")` + `DigestAuthenticationFilter`（`setPasswordAlreadyEncoded(true)`、HA1 保存）+ CSRF 有効
-- `@Order(2)` 公開チェーン: `permitAll`、`/api/**` のみ CSRF 除外
+- `@Order(2)` その他: `denyAll`（`/error` のみ許可。拒否すると 401 応答が 403 に化ける ✅実測）
 - 管理者は `ADMIN_USERS_FILE`（`user:realm:HA1` 形式、1 行 1 ユーザ）から読込。realm 不一致の行があると **起動失敗** にする
 - 設定値: `ADMIN_DIGEST_REALM`（既定 `fcm-admin`）、`ADMIN_DIGEST_KEY`（nonce 署名キー、必須）、nonce 有効期間 300 秒
 
@@ -38,14 +40,15 @@
 
 | ケース | 結果 |
 |---|---|
-| `/api/ping`, `/` 認証なし | 200 |
+| `/`, `/api/ping`, `/firebase-messaging-sw.js`（アプリ直） | 403（アプリは /admin 専用） |
 | `/admin/api/ping` 認証なし | 401 + `WWW-Authenticate: Digest realm="fcm-admin", qop="auth", nonce=...` |
 | `/admin` 認証なし | 401 |
 | 正しい Digest（curl `--digest`） | 200 |
 | パスワード誤り | 401 |
 | Basic 認証で送信 | 401（Digest のみ受付） |
-| `/ADMIN/api/ping`（大文字） | 404（迂回不可） |
+| `/ADMIN/api/ping`（大文字） | 403（迂回不可） |
 | `/api/../admin/api/ping` | 400（迂回不可） |
+| Caddy 経由 `/admin` 認証なし / Digest / `/adminx` | 401 / 200 / 404（静的側） |
 
 自動テスト: `fcm-test/app/src/test/java/com/example/fcmtest/DigestAuthTest.java`（5 件、`mvn test`）
 
@@ -68,12 +71,12 @@
 | No | 画面 / 機能 | パス | 内容 |
 |---|---|---|---|
 | A1 | ダッシュボード | `/admin` | チャネル毎の購読数、直近送信結果 |
-| A2 | チャネル一覧・登録・編集・削除 | `/admin/channels` | ID・表示名・説明・有効/無効・並び順 |
-| A3 | 購読者一覧 | `/admin/subscriptions` | clientId・トークン（先頭/末尾のみ表示）・チャネル・登録日時・最終更新・UA |
-| A4 | 購読削除 | `/admin/subscriptions/{id}` | 個別削除・選択一括削除 |
-| A5 | 通知送信 | `/admin/send` | チャネル宛 / 個別トークン宛。タイトル・本文・URL・アイコン |
-| A6 | 送信履歴 | `/admin/history` | 送信日時・宛先・成功数・失敗数・失敗理由 |
-| A7 | 無効トークン掃除 | `/admin/maintenance` | 送信失敗（`UNREGISTERED` 等）トークンの一括削除 |
+| A2 | チャネル一覧・登録・編集・削除 | `/admin/channels` | Firestore `config/channels` の `items` と `ids` を同時更新。ID は `[a-zA-Z0-9-_.~%]+` |
+| A3 | 購読者一覧 | `/admin/subscriptions` | Firestore `subscribers`: 匿名 uid・トークン（先頭/末尾のみ表示）・チャネル・登録日時・最終更新・UA |
+| A4 | 購読削除 | `/admin/subscriptions/{uid}` | ドキュメント削除（利用者画面は次回表示で未購読になる ✅E2E 確認） |
+| A5 | 通知送信 | `/admin/send` | チャネル宛 / 個別購読者宛。方式 B（トークン一括 500 件ずつ、既定）/ A（トピック）。タイトル・本文・URL |
+| A6 | 送信履歴 | `/admin/history` | Firestore `sendJobs`: 送信日時・宛先・成功数・失敗数・失敗理由 |
+| A7 | メンテナンス | `/admin/maintenance` | 送信失敗（`UNREGISTERED` 等）購読者の削除、方式 A のトピック同期 |
 
 > [!WARNING]
 > 🟡 **あとで設計**
@@ -85,7 +88,7 @@
 > 🔴 **重要**
 > - FCM トークンは個人の端末宛先。画面表示・ログ出力ではマスクする（例: `abcd…1234`）。
 > - 送信ボタンは二重送信防止（POST 後リダイレクト + ボタン無効化）。
-> - チャネル削除時の購読データの扱い: `🔴［重要: 例 論理削除。購読は残すが送信対象外 ］`
+> - チャネル削除時: `ids` から外すと、そのチャネルを含む購読者の次回更新が Firestore ルールで拒否される。`🔴［重要: 例 削除前に全 subscribers から arrayRemove する ］`
 
 ## 4. 画面遷移
 

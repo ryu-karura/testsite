@@ -8,3 +8,6 @@ storage-test/certs/*
 build/
 target/
 .gradle/
+node_modules/
+fcm-test/public-site/dist/
+fcm-test/public-site/firebase-config.js

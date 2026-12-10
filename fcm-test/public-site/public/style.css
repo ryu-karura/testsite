@@ -1,0 +1,12 @@
+:root { font-family: system-ui, sans-serif; color: #1f2328; background: #fff; }
+main { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+.status { display: grid; gap: .25rem; margin-bottom: 1rem; }
+.message { min-height: 1.5em; color: #9a6700; }
+.message.error { color: #cf222e; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #d0d7de; }
+td small { color: #59636e; display: block; }
+.on { color: #1a7f37; font-weight: 600; }
+.off { color: #59636e; }
+button { padding: .35rem .9rem; }
+.actions { margin-top: 1rem; }

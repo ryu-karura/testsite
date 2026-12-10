@@ -7,7 +7,7 @@
 | サブプロジェクト | ディレクトリ | 概要 | 設計書 |
 |---|---|---|---|
 | ストレージ検証 | [`storage-test/`](storage-test/) | RustFS（S3互換）を Docker で起動し、S3(HTTPS) / FTP / FTPS / SFTP で操作を検証。Java テストアプリは別コンテナ。 | [docs/storage/](docs/storage/) |
-| FCM WebPush 検証 | [`fcm-test/`](fcm-test/) | 公開 WebPush 購読サイト（複数チャネルの購読登録・解除・購読状態表示）と、Digest 認証付き管理サイト。 | [docs/fcm/](docs/fcm/) |
+| FCM WebPush 検証 | [`fcm-test/`](fcm-test/) | 利用者向け WebPush 購読サイト（**静的のみ**。Firebase 匿名認証 + Firestore。複数チャネルの登録・解除・購読状態表示）と、Digest 認証付き管理サイト（`/admin`）。 | [docs/fcm/](docs/fcm/) |
 
 ## 設計書一覧
 
@@ -20,11 +20,11 @@
   - [04 検証結果](docs/storage/04-verification-results.md)
 - FCM WebPush 検証
   - [00 全体概要](docs/fcm/00-overview.md)
-  - [01 公開 WebPush 購読サイト設計](docs/fcm/01-webpush-subscribe-site.md)
+  - [01 利用者向け WebPush 購読サイト設計（静的）](docs/fcm/01-webpush-subscribe-site.md)
   - [02 管理サイト設計（Digest 認証）](docs/fcm/02-admin-site.md)
-  - [03 API・データ設計](docs/fcm/03-api-and-data.md)
+  - [03 データ設計（Firestore）](docs/fcm/03-api-and-data.md)
 
 ## 状態（2026-12-10）
 
 - ストレージ検証: ✅ 実装・実機検証済（RustFS 1.0.7。FTP/FTPS/HTTPS はネイティブ、SFTP は rclone）。手順は [docs/storage/00-overview.md §6](docs/storage/00-overview.md#6-起動実行手順)
-- FCM WebPush: 設計 + 管理サイト Digest 認証の骨格のみ実装・テスト済。プッシュ送受信は Firebase プロジェクト準備後に検証
+- FCM WebPush: 利用者向け静的サイト ✅ 実装（Firestore ルール 20 件・ブラウザ E2E 4 件をエミュレータで検証）、管理サイトは Digest 認証の骨格のみ。実プッシュ送受信は Firebase プロジェクト準備後に検証

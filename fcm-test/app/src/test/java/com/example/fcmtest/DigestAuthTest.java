@@ -22,7 +22,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** /admin が Digest 認証で保護され、公開パスは認証不要であることを実 HTTP で確認する。 */
+/** /admin が Digest 認証で保護され、/admin 以外はこのアプリでは一切提供しないことを実 HTTP で確認する。 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DigestAuthTest {
     static final String REALM = "fcm-admin";
@@ -41,9 +41,10 @@ class DigestAuthTest {
     }
 
     @Test
-    void publicPathNeedsNoAuth() throws Exception {
-        assertThat(get("/api/ping", null).statusCode()).isEqualTo(200);
-        assertThat(get("/", null).statusCode()).isEqualTo(200);
+    void nonAdminPathsAreDenied() throws Exception {
+        assertThat(get("/", null).statusCode()).isEqualTo(403);
+        assertThat(get("/api/ping", null).statusCode()).isEqualTo(403);
+        assertThat(get("/firebase-messaging-sw.js", null).statusCode()).isEqualTo(403);
     }
 
     @Test

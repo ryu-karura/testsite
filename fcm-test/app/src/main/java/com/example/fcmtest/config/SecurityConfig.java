@@ -21,7 +21,8 @@ import org.springframework.security.web.authentication.www.DigestAuthenticationE
 import org.springframework.security.web.authentication.www.DigestAuthenticationFilter;
 
 /**
- * /admin/** は HTTP Digest 認証、それ以外は公開。
+ * 管理サイト専用アプリ。/admin/** は HTTP Digest 認証、それ以外はすべて拒否する。
+ * 利用者向けページは静的コンテンツ（fcm-test/public-site）で、このアプリは関与しない。
  * 管理者は ADMIN_USERS_FILE（1 行 1 ユーザ: user:realm:HA1、HA1 = MD5(user:realm:password)）から読む。
  */
 @Configuration
@@ -87,11 +88,10 @@ public class SecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain publicChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain denyOthers(HttpSecurity http) throws Exception {
         return http
-                .authorizeHttpRequests(a -> a.anyRequest().permitAll())
-                // 公開 API は Cookie セッションを使わないため CSRF 対象外（同一オリジン + レート制限で保護）
-                .csrf(c -> c.ignoringRequestMatchers("/api/**"))
+                // /error は Spring Boot のエラーディスパッチ先。拒否すると /admin の 401 応答が 403 に化ける
+                .authorizeHttpRequests(a -> a.requestMatchers("/error").permitAll().anyRequest().denyAll())
                 .build();
     }
 }

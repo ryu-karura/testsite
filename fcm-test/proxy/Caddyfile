@@ -1,0 +1,18 @@
+# / は静的コンテンツ（利用者向け）、/admin のみ管理アプリへ。
+# SITE_ADDRESS 例: 本番 "push.example.com"（Let's Encrypt 自動取得） / ローカル ":80"
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# 管理サイト: パスは書き換えない（Digest の uri がずれて認証失敗するため）
+	@admin path /admin /admin/*
+	handle @admin {
+		reverse_proxy app:8080
+	}
+
+	handle {
+		root * /srv/public
+		@nocache path /firebase-messaging-sw.js /firebase-config.js
+		header @nocache Cache-Control "no-cache"
+		file_server
+	}
+}

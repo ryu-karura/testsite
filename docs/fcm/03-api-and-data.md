@@ -1,178 +1,116 @@
-# 03 API・データ設計
+# 03 データ設計（Firestore）
 
 凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
-> [!CAUTION]
-> 🔴 **重要** — 送信は方式 A（トピック）/ B（トークン一括）の両方に対応する（[01 §4.5](01-webpush-subscribe-site.md#45-ファンアウト1-通知--多数の購読者)）。
-> 方式 A 用に `subscription.topic_synced`（トピック購読反映済フラグ）を持つ: `🟡［TBD: 列名・再同期バッチ ］`
+利用者向けサイトは静的のため **公開 API はない**。データはすべて Cloud Firestore に置き、
+利用者はセキュリティルールの範囲で直接読み書き、管理サイトは Admin SDK（ルール対象外）で読み書きする。
 
-## 1. 公開 API（認証なし）
+## 1. コレクション
 
-| メソッド | パス | 用途 | リクエスト | レスポンス |
-|---|---|---|---|---|
-| GET | `/api/channels` | 有効チャネル一覧 | — | `[{id, name, description}]` |
-| POST | `/api/clients/sync` | クライアントとトークンの紐付け・更新 | `{clientId, token, userAgent}` | `204` |
-| GET | `/api/subscriptions` | 自分の購読状態 | `?clientId=` + ヘッダ `X-FCM-Token` | `{subscribed: ["news", ...]}` |
-| POST | `/api/subscriptions` | 購読登録 | `{clientId, token, channelId}` | `201` / `409`（既存） |
-| DELETE | `/api/subscriptions/{channelId}` | 購読解除 | `?clientId=` + ヘッダ `X-FCM-Token` | `204` / `404` |
-| DELETE | `/api/subscriptions` | 全解除 | `?clientId=` + ヘッダ `X-FCM-Token` | `204` |
-| POST | `/api/test-push` | 自分宛テスト通知 | `{clientId, token}` | `202` |
+| パス | 内容 | 利用者（ルール） | 管理サイト |
+|---|---|---|---|
+| `config/channels` | チャネル一覧 | 読取のみ | 読書き |
+| `subscribers/{uid}` | ブラウザ（匿名 uid）ごとの購読 | **本人のみ** get / create / update / delete。list 不可 | 読書き・検索 |
+| `sendJobs/{jobId}` | 送信履歴 | 不可 | 読書き |
+| `sendJobs/{jobId}/results/{n}` | 宛先ごとの結果 | 不可 | 読書き |
+| その他 | — | 不可 | — |
+
+### 1.1 `config/channels`
+
+```json
+{
+  "ids": ["news", "incident", "campaign"],
+  "items": [
+    { "id": "news", "name": "お知らせ", "description": "一般のお知らせ" },
+    { "id": "incident", "name": "障害情報", "description": "障害・メンテナンス" },
+    { "id": "campaign", "name": "キャンペーン", "description": "" }
+  ]
+}
+```
+
+- `ids` はルールでの存在チェック用（`channels.hasOnly(ids)`）。**`items` と必ず一致** させる（管理サイトで同時更新）。
+- チャネル ID は `[a-zA-Z0-9-_.~%]+`（FCM トピック名と同じ制約）。
+- チャネル削除時: `ids` から外すと、そのチャネルを含む購読者は **次の更新時にルールで拒否** される。
+  対応: `🔴［重要: 例 削除前に subscribers から arrayRemove する / 無効化フラグで残す ］`
+
+### 1.2 `subscribers/{uid}`
+
+| フィールド | 型 | 制約（ルール） |
+|---|---|---|
+| `token` | string | 1〜4096 文字 |
+| `channels` | array<string> | 最大 20、重複不可、`config/channels.ids` に含まれること |
+| `userAgent` | string | 任意、最大 512 |
+| `createdAt` | timestamp | 作成時 `request.time`、以後変更不可 |
+| `updatedAt` | timestamp | 毎回 `request.time` |
+
+上記以外のフィールドは不可（`keys().hasOnly`）。ルール本体: [`fcm-test/firebase/firestore.rules`](../../fcm-test/firebase/firestore.rules)（✅ 20 件のテスト済）
 
 > [!CAUTION]
 > 🔴 **重要**
-> - 解除・状態取得は `clientId` と `token` の **組一致** を必須にし、clientId 推測による他人の操作を防ぐ。
-> - トークンを URL クエリに載せない（アクセスログに残る）。ヘッダ or ボディで送る。
-> - エラー応答形式: `🟡［TBD: 例 RFC 9457 Problem Details ］`
+> - FCM トークンは端末の宛先。**一覧取得（list）を禁止** し、他人のトークンを収集できないようにしている。
+> - 管理サイトが無効トークンを検知したら **ドキュメントごと削除** する（利用者側の再表示で「未購読」になり、再登録できる）。
 
-## 2. 管理 API（Digest 認証）
+### 1.3 `sendJobs/{jobId}`
 
-| メソッド | パス | 用途 |
-|---|---|---|
-| GET/POST/PUT/DELETE | `/admin/api/channels[/{id}]` | チャネル CRUD |
-| GET | `/admin/api/subscriptions` | 購読一覧（`?channelId=&page=&size=`） |
-| DELETE | `/admin/api/subscriptions/{id}` | 購読削除 |
-| POST | `/admin/api/send` | 通知送信 `{mode: "topic"\|"tokens", target: {type: "channel"\|"client", id}, title, body, url}` |
-| GET | `/admin/api/history` | 送信履歴 |
-| POST | `/admin/api/maintenance/cleanup` | 無効トークン削除 |
+| フィールド | 内容 |
+|---|---|
+| `mode` | `tokens` / `topic` |
+| `target` | `{type: "channel" \| "subscriber", id}` |
+| `title`, `body`, `url` | 内容 |
+| `sentBy` | 管理者名（Digest のユーザ名） |
+| `sentAt` | 送信日時 |
+| `successCount`, `failureCount` | 方式 B のみ |
 
-## 3. データモデル
-
-```mermaid
-erDiagram
-  channel ||--o{ subscription : has
-  client  ||--o{ subscription : has
-  send_job ||--o{ send_result : has
-  client {
-    uuid id PK
-    text fcm_token "UNIQUE"
-    text user_agent
-    timestamptz token_updated_at
-    timestamptz created_at
-    boolean invalid "送信失敗で true"
-  }
-  channel {
-    varchar id PK "例 news"
-    text name
-    text description
-    int sort_order
-    boolean enabled
-    timestamptz deleted_at "論理削除"
-  }
-  subscription {
-    bigserial id PK
-    uuid client_id FK
-    varchar channel_id FK
-    timestamptz created_at
-  }
-  send_job {
-    uuid id PK
-    text target_type "channel|client"
-    text target_id
-    text title
-    text body
-    text url
-    text sent_by "管理者名"
-    timestamptz sent_at
-    int success_count
-    int failure_count
-  }
-  send_result {
-    bigserial id PK
-    uuid job_id FK
-    uuid client_id
-    text status "success|failure"
-    text error_code "例 UNREGISTERED"
-  }
-```
-
-- `subscription` は `(client_id, channel_id)` に UNIQUE 制約。
-- `client.fcm_token` は UNIQUE。同一トークンが別 clientId で来た場合: `🟡［TBD: 例 新しい clientId に付け替え ］`
+`results/{n}`: `{ uid, status: success|failure, errorCode }`（方式 B のみ）
 
 > [!WARNING]
 > 🟡 **あとで設計**
-> - マイグレーションツール: `🟡［TBD: 例 Flyway ］`
-> - データ保持期間（送信履歴・無効クライアント）: `🟡［TBD: 例 90 日で削除 ］`
-> - 初期データ（チャネル）投入方法: `🟡［TBD: 例 Flyway の V2__seed.sql ］`
+> - 送信履歴の保持期間: `🟡［TBD: 例 90 日。Firestore TTL ポリシーで自動削除 ］`
+> - 大量の results を書く費用: `🟡［TBD: 例 失敗分のみ保存 ］`
 
-## 4. FCM 送信処理
+## 2. インデックス
 
-方式 B（トークン一括）:
+| クエリ | インデックス |
+|---|---|
+| `subscribers where channels array-contains X` | 単一フィールド（自動） |
+| 購読者一覧（管理画面）`orderBy updatedAt desc` | 単一フィールド（自動） |
+| `channels array-contains X` + `orderBy updatedAt` | `🟡［TBD: 必要になったら firestore.indexes.json に追加］` |
 
-1. 対象クライアントのトークンを抽出（`invalid = false`）
-2. Admin SDK `sendEachForMulticast()` で **500 件ずつ** 送信（✅ SDK 9.12.0 で上限 500 を確認。`sendMulticast` は非推奨）
-3. 応答を `send_result` に保存
-4. `UNREGISTERED` / `INVALID_ARGUMENT` のトークンは `client.invalid = true`
+## 3. 送信処理（管理サイト）
 
-方式 A（トピック）:
+方式 B（トークン一括、既定）:
 
-1. `send(Message.builder().setTopic("ch_" + channelId)...)` を 1 回
-2. `send_job` に記録（`success_count` / `failure_count` は取得不可のため NULL）
-3. 購読・解除時に `subscribeToTopic` / `unsubscribeFromTopic`（✅ 1 回最大 1000 トークン）
+1. `subscribers where channels array-contains {channelId}` を取得
+2. `sendEachForMulticast()` で **500 件ずつ** 送信（✅ 上限 500 を SDK で確認。`sendMulticast` は非推奨）
+3. 結果を `sendJobs` に保存
+4. `UNREGISTERED` / `INVALID_ARGUMENT` のトークンを持つ `subscribers/{uid}` を削除
+
+方式 A（トピック、任意）:
+
+1. 同期処理で `subscribeToTopic(tokens, "ch_{channelId}")`（✅ 1 回最大 1000）。解除分は `unsubscribeFromTopic`
+2. `send(Message.topic("ch_{channelId}"))` を 1 回
 
 > [!CAUTION]
-> 🔴 **重要**
-> - 旧 FCM Legacy API（サーバキー方式）は廃止済み。**HTTP v1 API（Admin SDK）** を使う。
-> - サービスアカウント鍵のパス: `🔴［重要: 例 GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-sa.json ］`
+> 🔴 **重要** — FCM Legacy API（サーバキー）は廃止済み。**HTTP v1（Admin SDK）** を使う。
 
-## 5. 環境変数（案）
+## 4. 環境変数（管理サイト）
 
 | 変数 | 例 | 区分 |
 |---|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://db:5432/fcm` | |
-| `SPRING_DATASOURCE_USERNAME` / `PASSWORD` | — | 🔴 |
-| `GOOGLE_APPLICATION_CREDENTIALS` | `/run/secrets/firebase-sa.json` | 🔴 |
-| `FIREBASE_PROJECT_ID` | `🟡［TBD］` | |
-| `FIREBASE_WEB_CONFIG_*` | apiKey / authDomain / messagingSenderId / appId | 🟡 公開値 |
-| `FIREBASE_VAPID_PUBLIC_KEY` | `🟡［TBD］` | 公開値 |
-| `ADMIN_USERS_FILE` | `/run/secrets/admin-users.txt` | 🔴 |
-| `ADMIN_DIGEST_REALM` | `fcm-admin` | 🔴 |
-| `ADMIN_DIGEST_KEY` | — | 🔴 nonce 署名キー。未設定だと起動失敗 |
-| `PUBLIC_BASE_URL` | `🟡［TBD: 例 https://push.example.com ］` | |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `/run/secrets/firebase-sa` | 🔴 |
+| `ADMIN_USERS_FILE` | `/run/secrets/admin-users` | 🔴 |
+| `ADMIN_DIGEST_REALM` | `fcm-admin` | 🔴 変更すると HA1 が全て無効 |
+| `ADMIN_DIGEST_KEY` | `openssl rand -hex 32` | 🔴 未設定だと起動失敗 |
 
-## 6. compose.yaml（抜粋・案）
+利用者向けサイトの設定は `public-site/firebase-config.js`（公開値のみ）。
 
-```yaml
-services:
-  proxy:
-    image: caddy:🟡TBD
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
-    networks: [fcm-net]
-  app:
-    build: ./app
-    env_file: .env
-    secrets: [firebase-sa, admin-users]
-    depends_on:
-      db: { condition: service_healthy }
-    networks: [fcm-net]
-  db:
-    image: postgres:🟡TBD
-    environment:
-      POSTGRES_DB: fcm
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    volumes: [db-data:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
-    networks: [fcm-net]
+## 5. ローカル検証（エミュレータ）
 
-secrets:
-  firebase-sa: { file: ./secrets/firebase-sa.json }
-  admin-users: { file: ./secrets/admin-users.txt }
+`fcm-test/firebase/firebase.json` のエミュレータ設定（プロジェクト `demo-fcm-test`、実プロジェクト不要）:
 
-volumes:
-  db-data:
-networks:
-  fcm-net:
-```
+| エミュレータ | ポート |
+|---|---|
+| Auth | 9099 |
+| Firestore | 8085 |
 
-```
-# Caddyfile（案）
-🟡TBD_DOMAIN {
-    @sw path /firebase-messaging-sw.js
-    header @sw Cache-Control "no-cache"
-    # 🟡 TBD: /admin のIP制限
-    reverse_proxy app:8080
-}
-```
+`firebase-config.js` の `emulators` を設定するとページがエミュレータに接続する。FCM はエミュレータがないため `testFakeToken` で代替（送受信は実プロジェクトで検証）。

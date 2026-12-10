@@ -1,0 +1,38 @@
+name: fcm-test
+
+services:
+  # 利用者向け（静的）+ 管理サイトへのリバースプロキシ
+  proxy:
+    image: caddy:${CADDY_TAG:-2}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${PROXY_HTTP_PORT:-8080}:80"
+      - "${PROXY_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./public-site/dist:/srv/public:ro                 # npm run build の出力
+      - ./public-site/firebase-config.js:/srv/public/firebase-config.js:ro
+      - caddy-data:/data
+    depends_on: [app]
+
+  # 管理サイト（/admin のみ、Digest 認証）
+  app:
+    build: ./app
+    image: fcm-test-app:local
+    environment:
+      ADMIN_USERS_FILE: /run/secrets/admin-users
+      ADMIN_DIGEST_REALM: ${ADMIN_DIGEST_REALM:-fcm-admin}
+      ADMIN_DIGEST_KEY: ${ADMIN_DIGEST_KEY}
+      # 管理機能の実装時に使用（Firestore 読取・FCM 送信）
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-sa
+    secrets: [admin-users, firebase-sa]
+
+secrets:
+  admin-users:
+    file: ./secrets/admin-users.txt
+  firebase-sa:
+    file: ./secrets/firebase-sa.json
+
+volumes:
+  caddy-data:
