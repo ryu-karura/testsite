@@ -1,10 +1,10 @@
 # 03 API・データ設計
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 > [!CAUTION]
-> 🔴 **重要** — 本書は「送信方式 B（DB のトークンを列挙して個別送信）」前提で記載。
-> 方式 A（FCM トピック）を採用する場合は `subscription` に `topic` 列を追加し、送信 API を変更する。決定: `🔴［重要: 例 B ］`
+> 🔴 **重要** — 送信は方式 A（トピック）/ B（トークン一括）の両方に対応する（[01 §4.5](01-webpush-subscribe-site.md#45-ファンアウト1-通知--多数の購読者)）。
+> 方式 A 用に `subscription.topic_synced`（トピック購読反映済フラグ）を持つ: `🟡［TBD: 列名・再同期バッチ ］`
 
 ## 1. 公開 API（認証なし）
 
@@ -31,7 +31,7 @@
 | GET/POST/PUT/DELETE | `/admin/api/channels[/{id}]` | チャネル CRUD |
 | GET | `/admin/api/subscriptions` | 購読一覧（`?channelId=&page=&size=`） |
 | DELETE | `/admin/api/subscriptions/{id}` | 購読削除 |
-| POST | `/admin/api/send` | 通知送信 `{target: {type: "channel"\|"client", id}, title, body, url}` |
+| POST | `/admin/api/send` | 通知送信 `{mode: "topic"\|"tokens", target: {type: "channel"\|"client", id}, title, body, url}` |
 | GET | `/admin/api/history` | 送信履歴 |
 | POST | `/admin/api/maintenance/cleanup` | 無効トークン削除 |
 
@@ -96,10 +96,18 @@ erDiagram
 
 ## 4. FCM 送信処理
 
+方式 B（トークン一括）:
+
 1. 対象クライアントのトークンを抽出（`invalid = false`）
-2. Admin SDK `sendEach()` で最大 `🔵［要検証: 1 バッチ 500 件］` ずつ送信
+2. Admin SDK `sendEachForMulticast()` で **500 件ずつ** 送信（✅ SDK 9.12.0 で上限 500 を確認。`sendMulticast` は非推奨）
 3. 応答を `send_result` に保存
 4. `UNREGISTERED` / `INVALID_ARGUMENT` のトークンは `client.invalid = true`
+
+方式 A（トピック）:
+
+1. `send(Message.builder().setTopic("ch_" + channelId)...)` を 1 回
+2. `send_job` に記録（`success_count` / `failure_count` は取得不可のため NULL）
+3. 購読・解除時に `subscribeToTopic` / `unsubscribeFromTopic`（✅ 1 回最大 1000 トークン）
 
 > [!CAUTION]
 > 🔴 **重要**
@@ -118,7 +126,7 @@ erDiagram
 | `FIREBASE_VAPID_PUBLIC_KEY` | `🟡［TBD］` | 公開値 |
 | `ADMIN_USERS_FILE` | `/run/secrets/admin-users.txt` | 🔴 |
 | `ADMIN_DIGEST_REALM` | `fcm-admin` | 🔴 |
-| `ADMIN_DIGEST_KEY` | — | 🔴 |
+| `ADMIN_DIGEST_KEY` | — | 🔴 nonce 署名キー。未設定だと起動失敗 |
 | `PUBLIC_BASE_URL` | `🟡［TBD: 例 https://push.example.com ］` | |
 
 ## 6. compose.yaml（抜粋・案）

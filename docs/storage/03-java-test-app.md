@@ -1,157 +1,127 @@
 # 03 Java テストアプリ設計
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 ## 1. 概要
 
-- RustFS（とゲートウェイ）に対し、各プロトコルで操作を実行し結果を出力する **CLI テストアプリ**。
-- RustFS とは **別コンテナ** で起動し、docker network `storage-net` 経由で接続する。
-- 1 回の実行でシナリオ（プロトコル × 操作）をまとめて流し、成功/失敗をレポートする。
+- RustFS（とゲートウェイ）に対し各プロトコルで操作を実行し、結果を出力する **CLI テストアプリ**。
+- RustFS とは **別の compose プロジェクト**（`storage-test-app`）で起動し、外部ネットワーク `storage-net` 経由で接続する。
+- **S3 API を「正」（オラクル）** として、各プロトコルの操作結果が S3 上の実体と一致するかを突き合わせる。
+- 実装: [`storage-test/java-test-app/`](../../storage-test/java-test-app/)
 
-## 2. 技術スタック
+## 2. 技術スタック（✅ 実装済み）
 
-| 項目 | 採用 | 備考 |
+| 項目 | 採用 | バージョン |
 |---|---|---|
-| Java | 21（LTS） | `🟡［TBD: 例 Eclipse Temurin 21 ］` |
-| ビルド | Gradle (Kotlin DSL) | `🟡［TBD: 例 Maven でも可 ］` |
-| S3 (HTTPS) | AWS SDK for Java v2 `s3` | path-style 必須 |
-| FTP / FTPS | Apache Commons Net (`FTPClient` / `FTPSClient`) | |
-| SFTP | Apache MINA SSHD (`sshd-sftp`) | `🟡［TBD: 例 JSch(mwiede fork) と比較して決定 ］` |
-| CLI | picocli | |
-| ログ | SLF4J + Logback | |
-| テスト | JUnit 5 + Testcontainers（任意） | `🟡［TBD: CI で回すか ］` |
+| Java | 21 | eclipse-temurin:21-jre |
+| ビルド | Maven（shade で fat jar） | maven:3.9-eclipse-temurin-21 |
+| S3 (HTTPS) | AWS SDK for Java v2 `s3` + `url-connection-client` | 2.60.3 |
+| FTP / FTPS | Apache Commons Net | 3.13.0 |
+| SFTP | Apache MINA SSHD `sshd-sftp` | 2.20.1 |
+| ログ | slf4j-simple | 2.0.17 |
 
-## 3. パッケージ構成（案）
+CLI フレームワーク（picocli）は使わず、環境変数で設定する方式にした。
+
+## 3. パッケージ構成
 
 ```
 com.example.storagetest
-├── Main.java                    # picocli エントリポイント
-├── config/AppConfig.java        # 環境変数/YAML 読込
+├── Main.java                 # シナリオ実行・相互運用確認・後片付け・終了コード
 ├── client/
-│   ├── StorageClient.java       # 共通インタフェース
-│   ├── S3HttpsClient.java
-│   ├── FtpClient.java           # FTP / FTPS（tls フラグで切替）
-│   └── SftpClient.java
-├── scenario/
-│   ├── Scenario.java
-│   └── StandardScenario.java    # 標準テスト手順
+│   ├── StorageClient.java    # 共通インタフェース
+│   ├── S3HttpsClient.java    # S3（オラクル機能: rawKeys / deleteBucketRecursive）
+│   ├── FtpClient.java        # FTP / FTPS（tls フラグで切替）
+│   └── SftpClient.java       # SFTP（ホスト鍵フィンガープリント検証）
 └── report/
     ├── Result.java
-    └── ReportWriter.java        # コンソール + JSON/Markdown 出力
+    └── ReportWriter.java     # コンソール表 + Markdown
 ```
 
 ## 4. 共通インタフェース
 
 ```java
 public interface StorageClient extends AutoCloseable {
-    String protocol();                                   // "https" | "ftp" | "ftps" | "sftp"
-    void connect();
-    boolean supportsCreateBucket();
-    void createBucket(String bucket);
-    void createFolder(String bucket, String folderPath); // 末尾 "/" 正規化
-    void upload(String bucket, String key, Path local);
-    void download(String bucket, String key, Path local);
-    void delete(String bucket, String key);
-    List<String> list(String bucket, String prefix);
+    String protocol();                                   // https | ftp | ftps | sftp
+    void connect() throws Exception;
+    void createBucket(String bucket) throws Exception;
+    void createFolder(String bucket, String folderPath) throws Exception;  // "a/b"
+    void upload(String bucket, String key, Path local) throws Exception;
+    void download(String bucket, String key, Path local) throws Exception;
+    void delete(String bucket, String key) throws Exception;
+    List<String> list(String bucket, String prefix) throws Exception;     // フォルダは末尾 "/"
 }
 ```
 
-### プロトコル別の実装方針
-
-| 操作 | S3HttpsClient | FtpClient (FTP/FTPS) | SftpClient |
+| 操作 | S3HttpsClient | FtpClient | SftpClient |
 |---|---|---|---|
-| createBucket | `CreateBucket` | `makeDirectory("/"+bucket)` | `mkdir("/"+bucket)` |
-| createFolder | `PutObject(key="dir/", 0byte)` | `makeDirectory` | `mkdir` |
-| upload | `PutObject`（大容量は Multipart: `🟡［TBD: 例 閾値 16MB ］`） | `storeFile`（バイナリモード） | `put` |
-| download | `GetObject` | `retrieveFile` | `get` |
-| delete | `DeleteObject` | `deleteFile` | `rm` |
+| createBucket | `CreateBucket` | `MKD /{bucket}` | `mkdir /{bucket}` |
+| createFolder | `PutObject("dir/", 0byte)` | 階層ごとに `MKD` | 階層ごとに `mkdir` |
+| upload | `PutObject` | `STOR`（BINARY） | `write` stream（親フォルダ自動作成） |
+| download | `GetObject` | `RETR` | `read` stream |
+| delete | `DeleteObject` | `DELE` | `remove` |
 
 > [!CAUTION]
-> 🔴 **重要（FTP）**
-> - `setFileType(FTP.BINARY_FILE_TYPE)` を必ず設定（ASCII モードだとバイナリが壊れる）。
-> - `enterLocalPassiveMode()` を使用（コンテナ間ではアクティブモード不可）。
-> - FTPS は `FTPSClient(false)`（Explicit）+ 接続後 `execPBSZ(0)` / `execPROT("P")` でデータチャネルも暗号化。
-> - FTPS のデータチャネルで **TLS セッション再利用** を要求するサーバがある: `🔵［要検証: rclone で必要か。必要なら再利用対応の実装が必要］`
+> 🔴 **重要（実装上の必須事項）**
+> - FTP: `setFileType(BINARY)`・`enterLocalPassiveMode()`・`setControlEncoding("UTF-8")`。
+> - FTPS: `FTPSClient(false)`（Explicit）+ `execPBSZ(0)` / `execPROT("P")` + `setEndpointCheckingEnabled(true)`（ホスト名検証）。
+> - HTTPS/FTPS の信頼: `TRUSTSTORE_PATH` の PKCS12 を `javax.net.ssl.trustStore` に設定。全信頼は禁止。
+> - SFTP: `SFTP_HOST_KEY_FINGERPRINT`（`SHA256:...`）と一致しないホスト鍵は拒否。**未設定時は接続を拒否し、実際の鍵を表示**する（TOFU を手動で行う）。
 
-> [!CAUTION]
-> 🔴 **重要（TLS / SSH 信頼）**
-> - HTTPS/FTPS: 自己署名 CA を truststore に登録し `-Djavax.net.ssl.trustStore=` で指定。全信頼は禁止。
-> - SFTP: ホスト鍵検証を行う。known_hosts: `🔴［重要: 例 /app/config/known_hosts をマウント ］`
+## 5. 設定（環境変数）
 
-## 5. 設定（環境変数案）
-
-| 変数 | 例 | 区分 |
+| 変数 | 既定値 | 区分 |
 |---|---|---|
-| `S3_ENDPOINT` | `https://tls-proxy:443` | |
-| `S3_REGION` | `🟡［TBD: 例 us-east-1 ］` | SDK 必須項目 |
+| `S3_ENDPOINT` | `https://rustfs:9000` | |
+| `S3_REGION` | `us-east-1` | SDK 必須。RustFS は任意値で可 |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | — | 🔴 |
-| `FTP_HOST` / `FTP_PORT` | `gw-ftp` / `21` | |
-| `FTPS_HOST` / `FTPS_PORT` | `🟡［TBD: 例 gw-ftp / 21 ］` | |
-| `FTP_USER` / `FTP_PASS` | — | 🔴 |
-| `SFTP_HOST` / `SFTP_PORT` | `gw-sftp` / `22` | |
+| `FTP_HOST` / `FTP_PORT` | `rustfs` / `2121` | |
+| `FTPS_HOST` / `FTPS_PORT` | `rustfs` / `2990` | ホスト名は証明書 SAN と一致させる |
+| `FTP_USER` / `FTP_PASS` | S3 のキーを流用 | 🔴 |
+| `SFTP_HOST` / `SFTP_PORT` | `gw-sftp` / `2022` | |
 | `SFTP_USER` / `SFTP_PASS` | — | 🔴 |
-| `TRUSTSTORE_PATH` / `TRUSTSTORE_PASS` | `/app/certs/truststore.p12` | 🔴 |
-| `TEST_PROTOCOLS` | `https,ftp,ftps,sftp` | 実行対象 |
-| `TEST_BUCKET_PREFIX` | `🟡［TBD: 例 it- ］` | |
+| `SFTP_HOST_KEY_FINGERPRINT` | — | 🔴 |
+| `TRUSTSTORE_PATH` / `TRUSTSTORE_PASS` | — / `changeit` | 🔴 |
+| `TEST_PROTOCOLS` | `https,ftp,ftps,sftp` | |
+| `TEST_LARGE_MB` | `10` | 大きいファイルのサイズ（100 で確認済） |
+| `TEST_BUCKET_PREFIX` | `it-` | |
+| `TEST_KEEP` | `false` | `true` でテストバケットを残す |
+| `RESULT_DIR` | — | Markdown 出力先 |
 
-## 6. 標準シナリオ
+## 6. シナリオ
 
-プロトコルごとに以下を順に実行する。各ステップの結果（OK/NG/SKIP・所要時間・エラー）を記録。
+プロトコルごとに以下を実行し、各ステップで S3 の実体を確認する。
 
-1. 接続
-2. バケット作成 `{prefix}{protocol}-{yyyyMMddHHmmss}`（非対応なら SKIP、既存バケットを使用）
-3. フォルダ作成 `folder1/sub1/`
-4. 一覧でフォルダ存在確認
-5. アップロード（テキスト小 / バイナリ `🟡［TBD: 例 1KB, 10MB, 100MB ］` / 日本語ファイル名 `🟡［TBD］`）
-6. ダウンロード → **SHA-256 比較** で一致確認
-7. 削除 → 一覧で消えたことを確認
-8. 後片付け（テストバケット削除: `🟡［TBD: 例 --keep オプションで残せるようにする ］`）
+| No | ステップ | 判定 |
+|---|---|---|
+| 01 | 接続・ログイン | |
+| 02 | バケット作成 `it-{proto}-{ts}` | S3 にバケットが存在 |
+| 03 | 空フォルダ作成 `folder1/sub1` | S3 に `folder1/sub1/` マーカーが存在 |
+| 04 | アップロード（テキスト / 1MB / 10MB / 日本語名） | S3 に **即時** 存在 |
+| 05 | ダウンロード | **SHA-256 一致** |
+| 06 | `folder1/` 一覧 | |
+| 07 | 削除 | S3 から消えている |
+| 11 | 相互運用: 各プロトコルで put → S3 で get | SHA-256 一致 |
+| 12 | 相互運用: S3 で put → 各プロトコルで get | SHA-256 一致 |
+| 13 | 相互運用: S3 で作ったフォルダマーカーが見える | 一覧に含まれる |
 
-> [!WARNING]
-> 🟡 **あとで設計** — 相互運用テスト（FTP でアップロード → S3 でダウンロード 等のクロスプロトコル確認）を入れるか: `🟡［TBD: 例 入れる。マトリクス 4×4 ］`
+最後にテストバケットを S3 で削除（`TEST_KEEP=true` で残す）。終了コード: NG なし=0 / NG あり=1。
 
-## 7. 出力
+## 7. コンテナ
 
-- コンソール: 表形式サマリ
-- ファイル: `🟡［TBD: 例 /app/results/result-{timestamp}.json と .md ］`（volume マウントでホストに出す）
-- 終了コード: 全 OK=0 / NG あり=1 / 設定エラー=2
-
-## 8. コンテナ
-
-```dockerfile
-# マルチステージ（案）
-FROM gradle:🟡TBD-jdk21 AS build
-WORKDIR /src
-COPY . .
-RUN gradle --no-daemon shadowJar
-
-FROM eclipse-temurin:21-jre
-WORKDIR /app
-COPY --from=build /src/build/libs/*-all.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]
-CMD ["run", "--all"]
-```
-
-```yaml
-  java-test-app:
-    build: ./java-test-app
-    env_file: .env
-    volumes:
-      - ./certs/truststore.p12:/app/certs/truststore.p12:ro
-      - ./results:/app/results
-    depends_on:
-      rustfs: { condition: service_healthy }
-    networks: [storage-net]
-    profiles: ["test"]          # docker compose --profile test run --rm java-test-app
-```
-
-> [!WARNING]
-> 🟡 **あとで設計** — Java アプリを RustFS と同一 compose に入れるか、別 compose（`external: true` ネットワーク参加）にするか: `🟡［TBD: 例 別 compose ファイル storage-test/java-test-app/compose.yaml、ネットワークは external ］`
-> 「別の docker から」の要件を厳密に満たすなら別 compose 推奨。
-
-## 9. 実行例（案）
+- [`Dockerfile`](../../storage-test/java-test-app/Dockerfile): マルチステージ（Maven でビルド → JRE で実行）。
+- 社内プロキシ等で追加 CA が必要な場合のみ `--secret id=extra_ca,src=<ca.pem>` と `--build-arg MAVEN_OPTS=...` を渡す（バンドル内の複数証明書を全て取り込む）。
+- [`compose.yaml`](../../storage-test/java-test-app/compose.yaml): `networks.storage-net.external: true`、`../certs` を読取専用、`../results` に結果出力。
 
 ```bash
-docker compose --profile test run --rm java-test-app run --protocols https,sftp
-docker compose --profile test run --rm java-test-app upload --protocol ftps --bucket b1 --key a/b.txt --file /app/data/b.txt
+cd storage-test/java-test-app
+docker compose build
+set -a; . ../.env; set +a
+docker compose run --rm java-test-app                         # 全プロトコル
+TEST_PROTOCOLS=https,sftp docker compose run --rm java-test-app
+TEST_LARGE_MB=100 docker compose run --rm java-test-app
 ```
+
+## 8. 今後
+
+- 🟡 JUnit + Testcontainers 化して CI で回すか: `🟡［TBD］`
+- 🟡 単発操作（upload だけ等）のサブコマンド: `🟡［TBD: 必要になったら追加］`

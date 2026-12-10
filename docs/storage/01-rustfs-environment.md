@@ -1,133 +1,104 @@
 # 01 RustFS 起動環境設計
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 ## 1. 概要
 
 - RustFS: Rust 製の S3 互換オブジェクトストレージ。
 - Docker Compose で単一ノード構成（検証用途のため分散構成は対象外）。
+- 実装: [`storage-test/compose.yaml`](../../storage-test/compose.yaml)
 
 ## 2. コンテナ定義
 
 | 項目 | 値 |
 |---|---|
-| イメージ | `rustfs/rustfs:🟡［TBD: 例 latest → 検証開始時点のタグに固定 ］` |
+| イメージ | `rustfs/rustfs:1.0.7`（✅ 2026-11-26 ビルド、`.env` の `RUSTFS_TAG` で固定） |
+| 実行ユーザ | `rustfs`（uid/gid 10001）※マウントするファイルは 10001 が読める権限にする |
 | サービス名 | `rustfs` |
 | データ | named volume `rustfs-data` → `/data` |
-| ネットワーク | `storage-net` |
-| 再起動 | `unless-stopped` |
+| ログ | 既定で `/logs`（`RUSTFS_OBS_LOG_DIRECTORY`）。`docker logs` には起動行しか出ない |
+| ヘルスチェック | `GET /health/ready`（✅ イメージに curl 同梱） |
 
 > [!CAUTION]
-> 🔴 **重要** — イメージタグは `latest` のまま運用しない。再現性確保のため検証開始時のタグ `🔴［重要: 例 1.0.0-alpha.xx ］` に固定する。
+> 🔴 **重要** — イメージタグは `latest` のまま運用しない。検証は **1.0.7** で実施。タグを上げる際は [04 検証結果](04-verification-results.md) のシナリオを再実行する。
 
-### compose.yaml（抜粋・案）
+### 2.1 環境変数（✅ `rustfs server --help` とバイナリで確認）
 
-```yaml
-services:
-  rustfs:
-    image: rustfs/rustfs:${RUSTFS_TAG}        # 🟡 TBD: タグ固定
-    container_name: rustfs
-    environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY} # 🔴 .env で管理
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY} # 🔴 .env で管理
-      RUSTFS_VOLUMES: /data
-      RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ENABLE: "true"
-      # 🔵 要検証: 環境変数名は使用バージョンのドキュメントで確認
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - rustfs-data:/data
-    healthcheck:
-      test: ["CMD", "sh", "-c", "🟡 TBD: 例 curl -f http://localhost:9000/health"]
-      interval: 10s
-      retries: 5
-    networks: [storage-net]
-
-volumes:
-  rustfs-data:
-
-networks:
-  storage-net:
-```
-
-> [!NOTE]
-> 🔵 **要検証** — 環境変数名（`RUSTFS_ACCESS_KEY` 等）、ヘルスチェックのエンドポイント: `🔵［要検証: 公式 README / docker-compose 例で確認］`
-
-## 3. 認証情報
-
-| 変数 | 例 | 区分 |
+| 変数 | 設定値 | 説明 |
 |---|---|---|
-| `RUSTFS_ACCESS_KEY` | `🔴［重要: 例 rustfsadmin ］` | 管理者キー |
-| `RUSTFS_SECRET_KEY` | `🔴［重要: 例 rustfsadmin-change-me ］` | 管理者シークレット |
-| テスト用ユーザ | `🟡［TBD: 例 testuser / 最小権限ポリシー ］` | Java アプリ・ゲートウェイ用 |
+| `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | `.env` | ルート資格情報。`*_FILE` 版もあり（Docker secrets 用） |
+| `RUSTFS_VOLUMES` | `/data` | データディレクトリ |
+| `RUSTFS_ADDRESS` | `:9000` | S3 API |
+| `RUSTFS_CONSOLE_ENABLE` / `RUSTFS_CONSOLE_ADDRESS` | `true` / `:9001` | Web コンソール |
+| `RUSTFS_TLS_PATH` | `/certs` | S3 API とコンソールを HTTPS 化 |
+| `RUSTFS_SERVER_DOMAINS` | 未設定 | 未設定時は **path-style のみ** 対応 |
+| `RUSTFS_FTP_ENABLE` / `_ADDRESS` / `_PASSIVE_PORTS` / `_EXTERNAL_IP` | 有効 / `0.0.0.0:2121` / `30000-30009` / **未設定** | 平文 FTP |
+| `RUSTFS_FTPS_ENABLE` / `_ADDRESS` / `_TLS_ENABLED` / `_CERTS_DIR` / `_PASSIVE_PORTS` / `_EXTERNAL_IP` | 有効 / `0.0.0.0:2990` / `true` / `/certs` / `30010-30019` / **未設定** | FTPS |
+| `RUSTFS_WEBDAV_ENABLE` 他 | 未使用 | WebDAV も提供可能（今回の検証対象外: `🟡［TBD: 検証対象に加えるか］`） |
 
 > [!CAUTION]
 > 🔴 **重要**
-> - `.env` は `.gitignore` 対象。リポジトリには `.env.example`（ダミー値）のみ置く。
-> - ゲートウェイ・Java アプリには管理者キーではなく **専用ユーザ** を払い出す方針。専用ユーザ作成手順: `🟡［TBD: 例 RustFS Console → IAM → Users ］`
+> - デフォルト資格情報 `rustfsadmin` のままだと起動時に WARNING が出る（起動はする）。必ず変更する。
+> - `RUSTFS_*_EXTERNAL_IP` を空文字で渡すと FTP の PASV が壊れる（`425 Could not resolve DNS address ''`）。不要なら **キーごと書かない**。
+
+## 3. 認証情報
+
+| 用途 | 値 | 備考 |
+|---|---|---|
+| ルート | `.env` の `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | |
+| FTP / FTPS ログイン | **S3 のアクセスキー / シークレットキー** | ✅ RustFS の IAM で認証（一時クレデンシャルは拒否される） |
+| テスト用ユーザ | `🟡［TBD: 例 testuser + 最小権限ポリシー。RustFS Console → IAM で作成］` | 現状はルートで検証 |
+
+> [!CAUTION]
+> 🔴 **重要**
+> - `.env` は Git 管理外。リポジトリには `.env.example`（ダミー値）のみ。
+> - 平文 FTP は **S3 シークレットキーが平文で流れる**。ポートは `127.0.0.1` バインド・docker 内部限定とする。
 
 ## 4. HTTPS（S3 API over TLS）
 
-### 方式比較
+### 4.1 方式（✅ 決定）
 
-| 方式 | 内容 | 長所 | 短所 |
-|---|---|---|---|
-| A. RustFS ネイティブ TLS | 証明書を RustFS にマウント | 構成が単純 | 🔵 対応・設定方法を要検証 |
-| B. Caddy 前段（採用案） | Caddy が 443 で TLS 終端 → rustfs:9000 | 実績多・証明書管理が容易 | コンテナが 1 つ増える |
+**RustFS ネイティブ TLS を採用**。前段プロキシ（Caddy）案は不要になった。
 
-採用: `🟡［TBD: 例 B（A が使えれば A に切替）］`
+- `RUSTFS_TLS_PATH` のディレクトリに `rustfs_cert.pem` / `rustfs_key.pem` を置く（✅ `rustfs tls inspect` で認識を確認）。
+- 同じディレクトリを FTPS（`RUSTFS_FTPS_CERTS_DIR`）でも使用。
 
-### 証明書
+### 4.2 証明書
 
-- 検証用は自己署名 CA を作成し、サーバ証明書を発行する。
-- SAN: `🔴［重要: 例 DNS:rustfs.local, DNS:tls-proxy, DNS:localhost, IP:127.0.0.1 ］`
-- 生成スクリプト: `storage-test/certs/gen-certs.sh`（openssl）
+- 生成: [`storage-test/certs/gen-certs.sh`](../../storage-test/certs/gen-certs.sh)（openssl + keytool）
+  - `ca.crt` / `ca.key`: 自己署名 CA
+  - `rustfs_cert.pem` / `rustfs_key.pem`: サーバ証明書
+  - `truststore.p12`: Java 用（パスワード `changeit`）
+- SAN 既定値: `DNS:rustfs, DNS:localhost, DNS:gw-sftp, IP:127.0.0.1`（`CERT_SAN` 環境変数で変更可）
 
 > [!CAUTION]
-> 🔴 **重要** — Java クライアントはホスト名検証を行う。接続先ホスト名（例: `tls-proxy`）が SAN に含まれていないと `SSLPeerUnverifiedException` になる。
-> 検証を無効化する実装（全信頼 TrustManager）は **禁止**。CA を truststore に登録する。
-
-### Caddyfile（案）
-
-```
-https://tls-proxy:443 {
-    tls /certs/server.crt /certs/server.key
-    reverse_proxy rustfs:9000
-}
-```
-
-> [!WARNING]
-> 🟡 **あとで設計** — S3 署名(SigV4)は Host ヘッダを含む。プロキシで Host を書き換えると署名不一致になる。
-> Host 透過設定: `🟡［TBD: 例 Caddy は既定で Host を透過。header_up 設定は入れない ］`
+> 🔴 **重要** — クライアントはホスト名検証を行う（Java の FTPS も `setEndpointCheckingEnabled(true)`）。接続先ホスト名が SAN にないと失敗する。
+> 全信頼 TrustManager による回避は **禁止**。`truststore.p12` を使う。
 
 ## 5. バケット・パス方針
 
 | 項目 | 値 |
 |---|---|
-| アドレッシング | **path-style**（`https://host/bucket/key`） |
-| テスト用バケット名 | `🟡［TBD: 例 test-bucket, test-ftp, test-sftp ］` |
-| バケット命名規則 | S3 準拠（小文字英数字・ハイフン、3〜63 文字） |
+| アドレッシング | **path-style**（`https://rustfs:9000/bucket/key`） |
+| テスト用バケット名 | `it-{protocol}-{yyyyMMddHHmmss}`（Java アプリが自動作成・自動削除） |
+| 命名規則 | S3 準拠（小文字英数字・ハイフン、3〜63 文字） |
 
 > [!CAUTION]
-> 🔴 **重要** — virtual-hosted style（`bucket.host`）は自己署名証明書・DNS と相性が悪い。クライアントは必ず path-style 指定（`forcePathStyle(true)`）。
+> 🔴 **重要** — `RUSTFS_SERVER_DOMAINS` 未設定のため virtual-hosted style は使えない。AWS SDK は `forcePathStyle(true)` 必須。
 
-## 6. 起動・停止手順（案）
+## 6. 起動・停止
 
 ```bash
 cd storage-test
-cp .env.example .env    # 値を編集
-./certs/gen-certs.sh
-docker compose up -d rustfs tls-proxy
-docker compose ps
-# Console: http://localhost:9001
-docker compose down      # データ保持
-docker compose down -v   # データ削除（注意）
+docker compose up -d
+docker compose ps          # rustfs が (healthy) になること
+docker compose down        # データ保持
+docker compose down -v     # データ削除（取消不可）
 ```
 
 ## 7. 未決事項
 
-- 🟡 データ永続化先を named volume にするか bind mount にするか: `🟡［TBD: 例 named volume ］`
-- 🟡 バージョニング・オブジェクトロックの検証有無: `🟡［TBD: 例 対象外 ］`
-- 🔵 RustFS のマルチパートアップロード上限・既定パートサイズ: `🔵［要検証］`
+- 🟡 データ永続化先: `🟡［TBD: 例 named volume のまま ］`
+- 🟡 バージョニング・オブジェクトロックの検証: `🟡［TBD: 例 対象外 ］`
+- 🟡 最小権限ユーザでの FTP/FTPS 認証確認: `🟡［TBD］`
+- 🔵 FTPS のマルチパート上限（バイナリ内に「10000 parts」の記述あり）に達するファイルサイズ: `🔵［要検証］`

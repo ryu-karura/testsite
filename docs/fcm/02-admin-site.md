@@ -1,6 +1,6 @@
 # 02 管理サイト設計（Digest 認証）
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 ## 1. 概要
 
@@ -15,7 +15,7 @@
 | B. Apache httpd 前段 | `mod_auth_digest` + `htdigest` ファイル | 実績・設定のみ | コンテナ追加・Caddy と二段 |
 | C. nginx | 標準では非対応（サードパーティモジュール要） | — | 非推奨 |
 
-採用: `🟡［TBD: 例 A ］`
+採用: **A（Spring Security）** ✅ 実装・検証済
 
 > [!CAUTION]
 > 🔴 **重要（Digest 認証の性質）**
@@ -23,49 +23,43 @@
 >   保存形式: `🔴［重要: 例 HA1 を secrets ファイルに保存し、passwordAlreadyEncoded=true ］`
 > - Digest 認証は通信路を暗号化しない。**HTTPS 必須**。
 > - realm を変更すると HA1 が全て無効になる。realm: `🔴［重要: 例 fcm-admin ］`
-> - Spring Security の Digest サポートは非推奨扱い（deprecated）の可能性: `🔵［要検証: 使用バージョンでの状態］`
+> - ✅ Spring Security **7.2.0** で `DigestAuthenticationFilter` / `DigestAuthenticationEntryPoint` は **非推奨ではない**（@Deprecated なし）。ただしアルゴリズムは **MD5 のみ**（RFC 7616 の SHA-256 は非対応）。
 
-### 2.1 Spring Security 設定（案）
+### 2.1 Spring Security 設定（✅ 実装済）
 
-```java
-@Bean
-@Order(1)
-SecurityFilterChain adminChain(HttpSecurity http, UserDetailsService admins) throws Exception {
-    var entryPoint = new DigestAuthenticationEntryPoint();
-    entryPoint.setRealmName("fcm-admin");               // 🔴 realm
-    entryPoint.setKey("🔴 TBD: nonce 用キー（secrets から）");
-    entryPoint.setNonceValiditySeconds(300);            // 🟡 TBD
+実装: [`fcm-test/app/src/main/java/com/example/fcmtest/config/SecurityConfig.java`](../../fcm-test/app/src/main/java/com/example/fcmtest/config/SecurityConfig.java)
 
-    var filter = new DigestAuthenticationFilter();
-    filter.setUserDetailsService(admins);
-    filter.setAuthenticationEntryPoint(entryPoint);
-    filter.setPasswordAlreadyEncoded(true);             // HA1 保存時
+- `@Order(1)` 管理チェーン: `securityMatcher("/admin/**", "/admin")` + `DigestAuthenticationFilter`（`setPasswordAlreadyEncoded(true)`、HA1 保存）+ CSRF 有効
+- `@Order(2)` 公開チェーン: `permitAll`、`/api/**` のみ CSRF 除外
+- 管理者は `ADMIN_USERS_FILE`（`user:realm:HA1` 形式、1 行 1 ユーザ）から読込。realm 不一致の行があると **起動失敗** にする
+- 設定値: `ADMIN_DIGEST_REALM`（既定 `fcm-admin`）、`ADMIN_DIGEST_KEY`（nonce 署名キー、必須）、nonce 有効期間 300 秒
 
-    return http
-        .securityMatcher("/admin/**")
-        .authorizeHttpRequests(a -> a.anyRequest().hasRole("ADMIN"))
-        .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
-        .addFilter(filter)
-        .csrf(Customizer.withDefaults())               // 🔴 管理画面の POST は CSRF 保護
-        .build();
-}
+### 2.1.1 検証結果（✅ 2026-12-10、Spring Boot 4.2.0 / Security 7.2.0）
 
-@Bean
-@Order(2)
-SecurityFilterChain publicChain(HttpSecurity http) throws Exception {
-    return http
-        .authorizeHttpRequests(a -> a.anyRequest().permitAll())
-        .csrf(c -> c.ignoringRequestMatchers("/api/**")) // 🟡 TBD: 公開APIのCSRF方針
-        .build();
-}
-```
+| ケース | 結果 |
+|---|---|
+| `/api/ping`, `/` 認証なし | 200 |
+| `/admin/api/ping` 認証なし | 401 + `WWW-Authenticate: Digest realm="fcm-admin", qop="auth", nonce=...` |
+| `/admin` 認証なし | 401 |
+| 正しい Digest（curl `--digest`） | 200 |
+| パスワード誤り | 401 |
+| Basic 認証で送信 | 401（Digest のみ受付） |
+| `/ADMIN/api/ping`（大文字） | 404（迂回不可） |
+| `/api/../admin/api/ping` | 400（迂回不可） |
+
+自動テスト: `fcm-test/app/src/test/java/com/example/fcmtest/DigestAuthTest.java`（5 件、`mvn test`）
+
+> [!CAUTION]
+> 🔴 **重要（リバースプロキシ配下）**
+> - Digest の `uri` はクライアントが送ったパスで計算される。プロキシでパスを書き換える（例: `/mgmt` → `/admin`）と **認証が必ず失敗** する。パスは書き換えない: `🔴［重要: 例 Caddy は reverse_proxy のみ、rewrite しない ］`
+> - 管理パス名を変える場合はアプリ側の `securityMatcher` と画面リンクを変更する。
 
 ### 2.2 管理者アカウント
 
 | 項目 | 値 |
 |---|---|
 | 管理者ユーザ名 | `🔴［重要: 例 admin ］` |
-| パスワード | `🔴［重要: 16 文字以上ランダム。secrets/admin-users.txt に HA1 で保存］` |
+| パスワード | `🔴［重要: 16 文字以上ランダム］` → `fcm-test/scripts/gen-admin-user.sh <user> >> secrets/admin-users.txt` で HA1 を生成（✅） |
 | 複数管理者 | `🟡［TBD: 例 ファイルに複数行で定義 user:realm:HA1 ］` |
 | ロックアウト | `🟡［TBD: 例 IP 毎 5 回失敗で 10 分ブロック ］` |
 

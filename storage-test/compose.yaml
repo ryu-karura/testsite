@@ -1,0 +1,81 @@
+name: storage-test
+
+services:
+  rustfs:
+    image: rustfs/rustfs:${RUSTFS_TAG}
+    container_name: rustfs
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      # S3 API / Console を HTTPS 化（rustfs_cert.pem / rustfs_key.pem を配置）
+      RUSTFS_TLS_PATH: /certs
+      # FTP（平文）
+      RUSTFS_FTP_ENABLE: "true"
+      RUSTFS_FTP_ADDRESS: "0.0.0.0:2121"
+      RUSTFS_FTP_PASSIVE_PORTS: "30000-30009"
+      # FTPS（Explicit TLS）
+      RUSTFS_FTPS_ENABLE: "true"
+      RUSTFS_FTPS_ADDRESS: "0.0.0.0:2990"
+      RUSTFS_FTPS_TLS_ENABLED: "true"
+      RUSTFS_FTPS_CERTS_DIR: /certs
+      RUSTFS_FTPS_PASSIVE_PORTS: "30010-30019"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:2121:2121"
+      - "127.0.0.1:2990:2990"
+      - "127.0.0.1:30000-30019:30000-30019"
+    volumes:
+      - rustfs-data:/data
+      - ./certs:/certs:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [storage-net]
+
+  # RustFS 1.0.7 の公式イメージは SFTP 非搭載（既定 feature = ftps + webdav）のため rclone で SFTP を提供
+  gw-sftp:
+    image: rclone/rclone:${RCLONE_TAG}
+    container_name: gw-sftp
+    command:
+      - serve
+      - sftp
+      - "s3:"
+      - --addr=:2022
+      - --user=${SFTP_USER}
+      - --pass=${SFTP_PASS}
+      - --key=/keys/ssh_host_ecdsa_key
+      - --vfs-cache-mode=off
+      # S3 側（他プロトコル）の変更を即時反映するためディレクトリキャッシュを無効化（既定 5m）
+      - --dir-cache-time=0s
+    environment:
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: https://rustfs:9000
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      RCLONE_CONFIG_S3_FORCE_PATH_STYLE: "true"
+      RCLONE_CONFIG_S3_DIRECTORY_MARKERS: "true"
+      RCLONE_CA_CERT: /certs/ca.crt
+    ports:
+      - "127.0.0.1:2022:2022"
+    volumes:
+      - ./certs:/certs:ro
+      - ./gateway/keys:/keys:ro
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    networks: [storage-net]
+
+volumes:
+  rustfs-data:
+
+networks:
+  storage-net:
+    name: storage-net

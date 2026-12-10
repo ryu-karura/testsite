@@ -1,6 +1,6 @@
 # 01 公開 WebPush 購読サイト設計
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 ## 1. 概要
 
@@ -89,7 +89,7 @@ sequenceDiagram
 1. `Notification.requestPermission()`（未許可時のみ・**ユーザ操作起点**で呼ぶ）
 2. `getToken()` でトークン取得
 3. `POST /api/subscriptions` `{clientId, token, channelId}`
-4. サーバ: DB 登録 + `🟡［TBD: 例 FCM トピック "ch_{channelId}" へ subscribeToTopic ］`
+4. サーバ: DB 登録 + FCM トピック `ch_{channelId}` へ `subscribeToTopic`（方式 A 併用時。[4.5](#45-ファンアウト1-通知--多数の購読者)）
 5. 応答後、該当行を「購読中」に更新
 
 ### 4.3 解除
@@ -103,11 +103,32 @@ sequenceDiagram
 - ページ表示毎に `getToken()` し、前回値（localStorage）と異なれば `/api/clients/sync` で差し替え。
 - サーバは clientId に紐づく購読のトークンを更新し、トピック購読もやり直す。
 
+## 4.5 ファンアウト（1 通知 → 多数の購読者）
+
+FCM のファンアウトは 2 方式あり、**両方実装して管理画面で選択** できるようにする。
+
+| | A. FCM 側ファンアウト（トピック） | B. アプリ側ファンアウト（トークン一括） |
+|---|---|---|
+| 送信 | `send(Message.topic("ch_{channelId}"))` 1 回 | `sendEachForMulticast()` を **500 件ずつ** 繰り返す |
+| 購読登録 | `subscribeToTopic(tokens, topic)`（**1 回 1000 件まで**） | DB 登録のみ |
+| 端末ごとの成否 | ❌ 取れない | ✅ 取れる（`UNREGISTERED` 等で無効トークン掃除） |
+| 購読者数 | 上限なし | 件数に比例して送信回数・時間が増える |
+| 向いている用途 | 大量配信 | 検証・到達確認・履歴 |
+| 条件配信 | `condition("'ch_news' in topics \|\| 'ch_incident' in topics")` | アプリ側で対象抽出 |
+
+> [!NOTE]
+> ✅ **検証済（Firebase Admin SDK for Java 9.12.0 ソース）**
+> - `sendEach` / `sendEachForMulticast`: 最大 **500** メッセージ / トークン（超えると `IllegalArgumentException`）
+> - `subscribeToTopic` / `unsubscribeFromTopic`: 最大 **1000** トークン
+> - `sendMulticast` / `sendAll` は **@Deprecated**（`sendEachForMulticast` / `sendEach` を使う）
+> - トピック名: `[a-zA-Z0-9-_.~%]+`（`/topics/` 接頭辞は自動除去）→ チャネル ID もこの文字種に制限する
+> - 9.12.0 では宛先にトークンのほか **FID（Firebase Installation ID）** も指定可能
+
 > [!CAUTION]
-> 🔴 **重要** — 送信方式の選択: `🔴［重要: 例 A. FCM トピック送信 / B. DB からトークン列挙して個別送信 ］`
-> - A: 送信が簡単・大量向き。ただし「誰に届いたか」を個別に追えない。
-> - B: 送信結果（無効トークン）を検知して DB から掃除できる。検証用途には B が向く。
-> 決定により API・データ設計（[03](03-api-and-data.md)）が変わる。
+> 🔴 **重要**
+> - 方式 A を併用する場合、**購読登録・解除・トークン更新のたびに DB とトピック購読の両方を更新** する。片方だけ失敗すると「画面では未購読なのに通知が届く」状態になる。整合方法: `🔴［重要: 例 DB を正とし、夜間にトピック購読を再同期 ］`
+> - 方式 B の大量送信は送信時間が延びる。管理画面から同期で送らず `🟡［TBD: 例 非同期ジョブ + 送信履歴画面で進捗表示 ］`
+> - 既定方式: `🟡［TBD: 例 B（検証用途のため）］`
 
 ## 5. Service Worker
 

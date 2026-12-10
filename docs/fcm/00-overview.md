@@ -1,6 +1,6 @@
 # FCM WebPush 検証 — 全体概要
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
 ## 1. 目的
 
@@ -72,8 +72,8 @@ flowchart LR
 
 | 項目 | 採用案 |
 |---|---|
-| バックエンド | Java 21 + Spring Boot `🟡［TBD: 例 3.x ］` |
-| FCM 送信 | Firebase Admin SDK for Java |
+| バックエンド | Java 21 + Spring Boot **4.2.0**（Spring Security 7.2.0）✅ 骨格実装・Digest 認証テスト済 |
+| FCM 送信 | Firebase Admin SDK for Java **9.12.0**（上限値はソースで確認済。[03](03-api-and-data.md) 参照） |
 | 認証（管理） | Spring Security `DigestAuthenticationFilter`（詳細は [02](02-admin-site.md)） |
 | DB | PostgreSQL `🟡［TBD: 例 16。軽量化するなら H2 file モード ］` |
 | フロント（公開） | 素の HTML + JS（Firebase JS SDK modular） |
@@ -86,11 +86,12 @@ flowchart LR
 fcm-test/
 ├── compose.yaml
 ├── .env.example
-├── secrets/                # firebase-sa.json, admin 資格情報（Git 管理外）
+├── secrets/                # firebase-sa.json, admin-users.txt（Git 管理外）
+├── scripts/gen-admin-user.sh  # ✅ Digest 用 HA1 生成
 ├── proxy/Caddyfile
 └── app/
     ├── Dockerfile
-    ├── build.gradle.kts
+    ├── pom.xml               # ✅ Maven（Spring Boot 4.2.0）
     └── src/main/
         ├── java/com/example/fcmtest/...
         └── resources/
@@ -98,7 +99,17 @@ fcm-test/
             └── templates/admin/*.html
 ```
 
-## 7. 設計書
+## 7. 検証状況（2026-12-10）
+
+| 項目 | 状態 |
+|---|---|
+| `/admin` Digest 認証（Spring Security 7.2.0） | ✅ 実起動 + curl `--digest` + 自動テスト 5 件 |
+| Firebase Admin SDK の送信上限・トピック名規則 | ✅ SDK ソースで確認 |
+| 実際のプッシュ送受信・ブラウザ購読 | 🔵 **未検証**: Firebase プロジェクト（サービスアカウント鍵・VAPID 鍵）と HTTPS 公開ドメインが必要。この検証環境からは Firebase に到達不可 |
+
+実装済みの骨格: [`fcm-test/app/`](../../fcm-test/app/)（SecurityConfig・疎通用エンドポイント・Digest テスト）、[`fcm-test/scripts/gen-admin-user.sh`](../../fcm-test/scripts/gen-admin-user.sh)
+
+## 8. 設計書
 
 - [01 公開 WebPush 購読サイト設計](01-webpush-subscribe-site.md)
 - [02 管理サイト設計（Digest 認証）](02-admin-site.md)

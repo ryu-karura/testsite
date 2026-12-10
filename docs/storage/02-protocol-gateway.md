@@ -1,118 +1,100 @@
-# 02 プロトコルゲートウェイ設計（FTP / FTPS / SFTP）
+# 02 プロトコル設計（FTP / FTPS / SFTP）
 
-凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証）
+凡例: [docs/00-legend.md](../00-legend.md)（🔴重要 / 🟡あとで設計 / 🔵要検証 / ✅検証済）
 
-## 1. 背景
+## 1. 結論（✅ 2026-12-10 検証）
 
-RustFS は S3 API を提供する。FTP / FTPS / SFTP をネイティブ提供するかは 🔵要検証。
-未対応の場合に備え、S3 をバックエンドとする **プロトコルゲートウェイ** を別コンテナで立てる。
-
-> [!NOTE]
-> 🔵 **要検証** — RustFS ネイティブの FTP/FTPS/SFTP 機能: `🔵［要検証: 有無・起動オプション・ユーザ管理方法］`
-> 対応していた場合は本書の「方式 A」で記載を埋め、ゲートウェイは比較用に残すか削除するか決める: `🟡［TBD］`
-
-## 2. 方式
-
-| 方式 | 内容 | 状態 |
+| プロトコル | 提供方法 | 根拠 |
 |---|---|---|
-| A. RustFS ネイティブ | RustFS の FTP/SFTP 機能を使う | 🔵 要検証 |
-| B. rclone serve（採用案） | `rclone serve ftp` / `rclone serve sftp` で S3 リモートを公開 | 設計中 |
-| C. 専用 FTP/SFTP サーバ + s3fs マウント | vsftpd / OpenSSH + s3fs-fuse | 予備案（FUSE 特権が必要なため非推奨） |
+| FTP | **RustFS ネイティブ**（libunftp 0.24 ベース） | `RUSTFS_FTP_*` で起動・操作確認 |
+| FTPS（Explicit） | **RustFS ネイティブ** | `RUSTFS_FTPS_*` で起動・操作確認 |
+| SFTP | **rclone serve sftp（ゲートウェイ）** | 公式イメージの既定 feature は「ftps + webdav」。SFTP は別 feature（`rustfs-protocols/sftp`）で、公式イメージでは待受なし |
 
-## 3. 方式 B: rclone serve 設計
+> [!WARNING]
+> 🟡 **あとで設計** — SFTP をネイティブにしたい場合は `sftp` feature 付きで RustFS を自前ビルドする: `🟡［TBD: 自前ビルドするか / rclone のままか ］`
 
-### 3.1 rclone リモート定義（rclone.conf 案）
+## 2. FTP / FTPS（RustFS ネイティブ）
 
-```ini
-[rustfs]
-type = s3
-provider = Other
-endpoint = http://rustfs:9000
-access_key_id = ${GW_ACCESS_KEY}     ; 🔴 専用ユーザのキー
-secret_access_key = ${GW_SECRET_KEY} ; 🔴
-force_path_style = true
-directory_markers = true             ; 🔴 空フォルダ保持に必須
-```
+### 2.1 パス対応（✅確認）
+
+| FTP パス | S3 |
+|---|---|
+| `/` | バケット一覧 |
+| `MKD /{bucket}` | バケット作成 |
+| `RMD /{bucket}` | バケット削除（空のとき） |
+| `/{bucket}/{dir}/{file}` | オブジェクト `dir/file` |
+| `MKD /{bucket}/{dir}` | ❌ 257 を返すが **何も作られない** |
+
+### 2.2 挙動メモ（✅確認）
+
+- 認証: **S3 アクセスキー / シークレットキー**。誤りは `530`。
+- FTPS ポートに平文でログインすると `534`（TLS 必須）。
+- `DELE` は存在しないキーでも `250`（S3 DeleteObject と同じく冪等）。
+- `STOR` で中間フォルダを作る必要はない（キー接頭辞になる）。
+- ファイルを全部消すとフォルダも一覧から消える（マーカーがないため）。
+- `FEAT` は拡張を返さない（`211 END` のみ）。
+- 日本語ファイル名は UTF-8 で問題なし。
+- Apache Commons Net の FTPS（`PROT P`）で TLS セッション再利用の問題は発生しなかった。
 
 > [!CAUTION]
-> 🔴 **重要** — `directory_markers = true`（= `--s3-directory-markers`）がないと、FTP の `MKD` / SFTP の `mkdir` で作った空フォルダは S3 上に実体がなく、一覧から消える。
+> 🔴 **重要（PASV）**
+> - `RUSTFS_FTP(S)_EXTERNAL_IP` を空文字で設定 → PASV 応答が壊れ `425 Could not resolve DNS address ''`。**設定しないか、正しい IP を入れる**。
+> - パッシブポート範囲はホスト公開時に compose の `ports` と一致させる（FTP: 30000-30009、FTPS: 30010-30019）。
 
-### 3.2 サービス構成
+## 3. SFTP（rclone serve sftp）
 
-| サービス | コマンド（案） | ポート |
-|---|---|---|
-| gw-ftp | `rclone serve ftp rustfs: --addr :21 --passive-port 30000-30009 --public-ip ${FTP_PUBLIC_IP} --user ${FTP_USER} --pass ${FTP_PASS} --cert /certs/server.crt --key /certs/server.key` | 21, 30000-30009 |
-| gw-sftp | `rclone serve sftp rustfs: --addr :22 --user ${SFTP_USER} --pass ${SFTP_PASS} --key /keys/ssh_host_ed25519_key` | 22 |
+### 3.1 構成（✅ 実装: `storage-test/compose.yaml` の `gw-sftp`）
 
-> [!NOTE]
-> 🔵 **要検証**
-> - `rclone serve ftp` に `--cert/--key` を渡した場合の挙動（Explicit FTPS か / 平文 FTP を同時に許可するか）: `🔵［要検証］`
-> - 平文 FTP と FTPS を同一ポートで両立できない場合、**サービスを 2 つに分ける**: `🟡［TBD: 例 gw-ftp :21（平文）, gw-ftps :990 or :2121（TLS） ］`
+```yaml
+  gw-sftp:
+    image: rclone/rclone:${RCLONE_TAG}       # 1.76.1 で検証
+    command:
+      - serve
+      - sftp
+      - "s3:"
+      - --addr=:2022
+      - --user=${SFTP_USER}
+      - --pass=${SFTP_PASS}
+      - --key=/keys/ssh_host_ecdsa_key
+      - --vfs-cache-mode=off
+      - --dir-cache-time=0s
+    environment:                              # rclone.conf を使わず環境変数でリモート定義
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: https://rustfs:9000
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      RCLONE_CONFIG_S3_FORCE_PATH_STYLE: "true"
+      RCLONE_CONFIG_S3_DIRECTORY_MARKERS: "true"
+      RCLONE_CA_CERT: /certs/ca.crt
+```
 
-### 3.3 認証
+### 3.2 設定の根拠（✅ 実測）
 
-| プロトコル | 方式 | 値 |
-|---|---|---|
-| FTP | ユーザ/パスワード | `🔴［重要: 例 ftpuser / 環境変数 FTP_PASS ］` |
-| FTPS | ユーザ/パスワード + TLS | FTP と同じ |
-| SFTP | パスワード | `🔴［重要: 例 sftpuser / 環境変数 SFTP_PASS ］` |
-| SFTP | 公開鍵（任意） | `🟡［TBD: 例 --authorized-keys /keys/authorized_keys ］` |
+| 設定 | 理由（実測） |
+|---|---|
+| `--vfs-cache-mode=off` | `writes` だと書込みが **非同期で約 5 秒後に S3 反映**。`off` で put 完了時点に反映（100MB で確認） |
+| `--dir-cache-time=0s` | 既定 5 分。S3/FTP 側で追加したファイル・フォルダが SFTP から見えなかった |
+| `DIRECTORY_MARKERS=true` | `mkdir` で `dir/` マーカーが作られ、空フォルダが残る |
+| ホスト鍵 ECDSA P-256 | Ed25519 は Apache MINA SSHD（Java クライアント）が追加ライブラリなしで扱えず鍵交換失敗 |
 
 > [!CAUTION]
 > 🔴 **重要**
-> - 平文 FTP は資格情報が平文で流れる。**docker 内部ネットワーク限定** で使い、ホストへ公開する場合も 127.0.0.1 バインドにする: `🔴［重要: 例 "127.0.0.1:2121:21" ］`
-> - SFTP ホスト鍵はコンテナ再作成で変わらないよう **永続化** する（変わると known_hosts 不一致で接続拒否）。
+> - ホスト鍵は `gateway/gen-hostkey.sh` で **一度だけ** 生成し永続化。再生成するとクライアント側のフィンガープリント登録が無効になる。
+> - rclone は S3 にルート資格情報で接続している。`🟡［TBD: 例 SFTP 用 IAM ユーザを作り最小権限にする ］`
+> - SFTP ユーザは 1 つのみ（`--user/--pass`）。複数ユーザが必要なら `🟡［TBD: 例 --auth-proxy ］`
 
-### 3.4 パス対応
+### 3.3 パス対応
 
-ゲートウェイ上のパスと S3 の対応:
-
-| FTP/SFTP パス | S3 |
+| SFTP パス | S3 |
 |---|---|
 | `/` | バケット一覧 |
-| `/{bucket}` | バケット |
-| `/{bucket}/{dir}/` | プレフィックス（ディレクトリマーカー `dir/`） |
+| `mkdir /{bucket}` | バケット作成 ✅ |
+| `mkdir /{bucket}/{dir}` | マーカー `dir/` 作成 ✅ |
 | `/{bucket}/{dir}/{file}` | オブジェクト `dir/file` |
 
-- ルート直下での `MKD /{name}` / `mkdir /{name}` → **バケット作成** になる想定。`🔵［要検証: rclone の S3 バックエンドでルート mkdir がバケット作成になるか］`
-- バケット削除（`RMD /{bucket}`）の扱い: `🟡［TBD: 例 検証対象外 / 空バケットのみ許可 ］`
+## 4. 既知の制約・未検証
 
-### 3.5 compose.yaml（抜粋・案）
-
-```yaml
-  gw-ftp:
-    image: rclone/rclone:🟡TBD_TAG
-    command: >
-      serve ftp rustfs: --addr :21
-      --passive-port 30000-30009 --public-ip ${FTP_PUBLIC_IP}
-      --user ${FTP_USER} --pass ${FTP_PASS}
-      --cert /certs/server.crt --key /certs/server.key
-    volumes:
-      - ./gateway/rclone.conf:/config/rclone/rclone.conf:ro
-      - ./certs:/certs:ro
-    ports: ["127.0.0.1:2121:21", "127.0.0.1:30000-30009:30000-30009"]
-    depends_on: [rustfs]
-    networks: [storage-net]
-
-  gw-sftp:
-    image: rclone/rclone:🟡TBD_TAG
-    command: >
-      serve sftp rustfs: --addr :22
-      --user ${SFTP_USER} --pass ${SFTP_PASS}
-      --key /keys/ssh_host_ed25519_key
-    volumes:
-      - ./gateway/rclone.conf:/config/rclone/rclone.conf:ro
-      - ./gateway/keys:/keys:ro        # 🔴 ホスト鍵永続化
-    ports: ["127.0.0.1:2222:22"]
-    depends_on: [rustfs]
-    networks: [storage-net]
-```
-
-> [!WARNING]
-> 🟡 **あとで設計** — rclone.conf 内の秘密情報の渡し方: `🟡［TBD: 例 RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID 等の環境変数で上書き、conf にはキーを書かない ］`
-
-## 4. 既知の制約（想定）
-
-- FTP の `APPE`（追記）・`REST`（途中再開）は S3 の性質上非対応または全量再送になる: `🔵［要検証］`
-- 大容量ファイルはゲートウェイがキャッシュする場合がある。キャッシュ設定: `🟡［TBD: 例 --vfs-cache-mode writes ］`
-- ファイル名の文字コード（日本語ファイル名）: `🟡［TBD: 例 UTF-8 のみ検証。FTP は OPTS UTF8 ON を送る ］`
+- 🔵 FTP の `APPE`（追記）・`REST`（途中再開）: `🔵［要検証］`
+- 🔵 SFTP でのバケット削除（`rmdir /{bucket}`）: `🔵［要検証］`
+- 🟡 WebDAV（RustFS ネイティブ）を検証対象に加えるか: `🟡［TBD］`
