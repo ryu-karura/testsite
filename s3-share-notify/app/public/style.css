@@ -12,5 +12,10 @@ button { padding: 6px 12px; border: 1px solid #1f883d; background: #1f883d; colo
 #history { list-style: none; padding: 0; margin: 0; }
 #history li { border-top: 1px solid #d0d7de; padding: 8px 0; }
 #history li button { background: #fff; color: #1f2328; border-color: #d0d7de; padding: 2px 8px; }
+button.secondary { background: #fff; color: #1f2328; border-color: #d0d7de; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row input { padding: 6px; border: 1px solid #d0d7de; border-radius: 4px; }
+.notice { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 4px; padding: 8px; font-size: .9rem; }
+#passkeys { padding-left: 18px; }
 .meta { font-size: .8rem; color: #59636e; }
 .badge { font-size: .7rem; background: #ddf4ff; color: #0969da; padding: 1px 6px; border-radius: 10px; }

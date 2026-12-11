@@ -13,6 +13,20 @@
   </header>
 
   <main>
+    <section id="account" hidden>
+      <h2>ログイン状態</h2>
+      <p id="session-info"></p>
+      <p id="passkey-hint" class="notice" hidden>
+        ワンタイムパスワードでのログインは 15 分で切れます。パスキーを登録すると、以降はパスキーで永続的にログインできます。
+      </p>
+      <div class="row">
+        <input type="text" id="passkey-name" placeholder="パスキー名（例: MacBook）" maxlength="50">
+        <button type="button" id="passkey-register">パスキーを登録</button>
+        <button type="button" id="logout" class="secondary">ログアウト</button>
+      </div>
+      <ul id="passkeys"></ul>
+    </section>
+
     <section>
       <h2>ファイルを共有して通知</h2>
       <form id="share-form">
@@ -40,6 +54,7 @@
     <p><a href="subscribe.html">受信ページ（通知の購読）</a></p>
   </main>
 
+  <script src="vendor/index.umd.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

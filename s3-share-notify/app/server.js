@@ -13,6 +13,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import admin from 'firebase-admin';
+import { createAuth } from './auth.js';
 
 const env = process.env;
 const PORT = Number(env.PORT || 8080);
@@ -20,12 +21,7 @@ const S3_ENDPOINT = new URL(env.S3_ENDPOINT || 'http://rustfs:9000');
 const BUCKET = env.S3_BUCKET || 'share';
 const TOPIC = env.FCM_TOPIC || 'share';
 const MAX_EXPIRES_MIN = 7 * 24 * 60; // SigV4 署名 URL の上限は 7 日
-const ADMIN_USER = env.ADMIN_USER || 'admin';
-const ADMIN_PASS = env.ADMIN_PASS || '';
-if (!ADMIN_PASS) {
-  console.error('ADMIN_PASS is required (scripts/start.sh generates one into .env)');
-  process.exit(1);
-}
+const auth = createAuth(); // ADMIN_PASS あり: Basic / なし: OTP + パスキー
 
 const s3 = new S3Client({
   endpoint: S3_ENDPOINT.origin,
@@ -79,27 +75,19 @@ const app = express();
 app.disable('x-powered-by');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
 
-// 管理側（/ と /api/share 等）の Basic 認証。外部公開時に必須。
-const sha = (s) => crypto.createHash('sha256').update(s).digest();
-const expected = sha(`${ADMIN_USER}:${ADMIN_PASS}`);
-function adminAuth(req, res, next) {
-  const [scheme, value] = (req.headers.authorization || '').split(' ');
-  const given = scheme === 'Basic' && value ? Buffer.from(value, 'base64').toString('utf8') : '';
-  if (crypto.timingSafeEqual(sha(given), expected)) return next();
-  res.set('WWW-Authenticate', 'Basic realm="s3-share-notify admin", charset="UTF-8"');
-  res.status(401).send('Unauthorized');
-}
-
 // ===== 公開ルート（認証なし）: 受信ページ・SW・購読 API・/s3 ダウンロード中継 =====
 app.use(express.static(path.join(import.meta.dirname, 'public'), { index: false }));
+app.use('/vendor', express.static(path.join(import.meta.dirname, 'node_modules/@simplewebauthn/browser/dist/bundle')));
 registerPublicRoutes();
+app.use(auth.publicRouter);
 
-// ===== 管理ルート（Basic 認証） =====
-app.use(adminAuth);
+// ===== 管理ルート（要認証） =====
+app.use(auth.requireAdmin);
+app.use(auth.adminRouter);
 app.use(express.static(path.join(import.meta.dirname, 'admin')));
 
 app.get('/api/status', (_req, res) => {
-  res.json({ fcmMode: messaging ? 'FCM' : 'MOCK', topic: TOPIC, bucket: BUCKET, subscribeEnabled });
+  res.json({ fcmMode: messaging ? 'FCM' : 'MOCK', topic: TOPIC, bucket: BUCKET, subscribeEnabled, authMode: auth.mode });
 });
 
 app.get('/api/history', (_req, res) => res.json(history));
@@ -194,6 +182,7 @@ app.use('/s3', (req, res) => {
 }
 
 await ensureBucket();
+await auth.onStart();
 app.listen(PORT, () => {
   console.log(`listening on :${PORT} (FCM: ${messaging ? 'FCM' : 'MOCK'}, topic: ${TOPIC}, subscribe: ${subscribeEnabled})`);
 });
