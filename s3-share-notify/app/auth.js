@@ -96,7 +96,7 @@ function createOtpPasskeyAuth() {
   let lastSentAt = 0;
   const hashOtp = (code) => crypto.createHash('sha256').update(`${state.sessionSecret}:${code}`).digest('hex');
 
-  const transporter = env.SMTP_URL ? nodemailer.createTransport(env.SMTP_URL) : null;
+  const transporter = createTransporter(env.SMTP_URL);
 
   async function issueAndSendOtp(reason) {
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
@@ -107,6 +107,18 @@ function createOtpPasskeyAuth() {
       console.warn(`[auth] メール未設定（SMTP_URL / 宛先）のため OTP をログにのみ出力: ${code}（15 分有効, ${reason}）`);
       return { sent: false };
     }
+    try {
+      await sendOtpMail(code, loginUrl, reason);
+    } catch (e) {
+      console.error(`[auth] OTP メール送信に失敗: ${e.code || ''} ${e.message}`);
+      console.warn(`[auth] 送信失敗のため OTP をログに出力: ${code}（15 分有効, ${reason}）`);
+      return { sent: false };
+    }
+    console.log(`[auth] OTP をメール送信: ${maskEmail(recipient)}（${reason}）`);
+    return { sent: true };
+  }
+
+  async function sendOtpMail(code, loginUrl, reason) {
     await transporter.sendMail({
       from: env.MAIL_FROM || 's3-share-notify <no-reply@localhost>',
       to: recipient,
@@ -122,8 +134,6 @@ function createOtpPasskeyAuth() {
         `送信理由: ${reason}`,
       ].join('\n'),
     });
-    console.log(`[auth] OTP をメール送信: ${maskEmail(recipient)}（${reason}）`);
-    return { sent: true };
   }
 
   // --- WebAuthn のチャレンジ（短命・メモリ） ---
@@ -285,6 +295,40 @@ function createOtpPasskeyAuth() {
   return { mode: 'otp-passkey', publicRouter, requireAdmin, adminRouter, onStart };
 }
 
+// SMTP_URL（smtp:// または smtps://user:pass@host:port）を検証して transporter を作る。
+// URL 文字列を nodemailer にそのまま渡すと、不正な URL のとき Node の警告にパスワードごと出力されるため、
+// ここで分解して渡し、エラー時も値は表示しない。
+function createTransporter(raw) {
+  if (!raw) return null;
+  const hint = '形式: smtps://ユーザー%40gmail.com:アプリパスワード@smtp.gmail.com:465（ユーザー名の @ は %40）';
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    console.error(`[auth] SMTP_URL の形式が不正です（値は表示しません）。${hint}`);
+    return null;
+  }
+  const problems = [];
+  if (u.protocol !== 'smtp:' && u.protocol !== 'smtps:') problems.push('スキームが smtp:// / smtps:// ではない');
+  if (!u.hostname) problems.push('ホスト名が空');
+  if (!u.username || !u.password) problems.push('ユーザー名またはパスワードが空');
+  if (problems.length) {
+    console.error(`[auth] SMTP_URL の形式が不正です: ${problems.join(' / ')}。${hint}`);
+    return null;
+  }
+  const secure = u.protocol === 'smtps:';
+  console.log(`[auth] SMTP: ${u.protocol}//${maskEmail(decodeURIComponent(u.username))}@${u.hostname}:${u.port || (secure ? 465 : 587)}`);
+  return nodemailer.createTransport({
+    host: u.hostname,
+    port: Number(u.port) || (secure ? 465 : 587),
+    secure,
+    auth: { user: decodeURIComponent(u.username), pass: decodeURIComponent(u.password) },
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
+  });
+}
+
 function parseCookies(header = '') {
   const out = {};
   for (const part of header.split(';')) {
@@ -295,6 +339,7 @@ function parseCookies(header = '') {
 }
 
 function maskEmail(e) {
+  if (!e.includes('@')) return `${e.slice(0, 2)}***`;
   const [user, domain] = e.split('@');
   return `${user.slice(0, 2)}***@${domain}`;
 }

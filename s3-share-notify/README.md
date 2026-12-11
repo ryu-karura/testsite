@@ -90,6 +90,8 @@ Codespaces secrets（ローカルは `.env`）に設定する。
 
 - GitHub のメールアドレスを非公開にしている場合は自動取得できない（Codespaces のトークンには `user:email` 権限がない）。その場合は `ADMIN_EMAIL` を登録する。
 - `SMTP_URL` か宛先が無い場合、OTP はメールせず**コンテナログにのみ出力**する（`docker compose logs app`）。
+- `SMTP_URL` は起動時に形式を検査する。不正な場合（例: `@smtp.gmail.com:465` が無い、ユーザー名の `@` を `%40` にしていない）はエラーをログに出し、OTP をログ出力に切り替える。値（パスワード）はログに出さない。
+- 送信に失敗した場合（認証エラー・接続不可など。15 秒でタイムアウト）も、エラー内容と OTP をログに出す。
 
 > [!NOTE]
 > パスキーは origin（`APP_ORIGIN`）のホスト名に紐づく。Codespaces では `https://<codespace名>-8090.app.github.dev` になるため、**Codespace を作り直すとホスト名が変わり、登録したパスキーは使えなくなる**（その場合は OTP でログインして登録し直す）。ローカル（`localhost`）で登録したパスキーも Codespaces では使えない。
