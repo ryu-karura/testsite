@@ -1,0 +1,48 @@
+name: s3-share-notify
+
+services:
+  # S3 互換ストレージ（内部ネットワークのみ。ブラウザからは app の /s3/ 経由でアクセス）
+  rustfs:
+    image: rustfs/rustfs:${RUSTFS_TAG:-1.0.7}
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-shareadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-change-me-please-123}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    ports:
+      - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9101}:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 管理画面 + 署名付き URL の中継 + FCM 送信
+  app:
+    build: ./app
+    image: s3-share-notify-app:local
+    environment:
+      PORT: "8080"
+      S3_ENDPOINT: http://rustfs:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-share}
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-shareadmin}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-change-me-please-123}
+      FCM_TOPIC: ${FCM_TOPIC:-share}
+      # 未設定なら MOCK モード（送信せず履歴にだけ記録）
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      # 受信ページ（/subscribe.html）用。未設定なら受信ページは無効
+      FIREBASE_WEB_CONFIG: ${FIREBASE_WEB_CONFIG:-}
+      FCM_VAPID_KEY: ${FCM_VAPID_KEY:-}
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8090}:8080"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+volumes:
+  rustfs-data:

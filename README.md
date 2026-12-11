@@ -8,6 +8,7 @@
 |---|---|---|---|
 | ストレージ検証 | [`storage-test/`](storage-test/) | RustFS（S3互換）を Docker で起動し、S3(HTTPS) / FTP / FTPS / SFTP で操作を検証。Java テストアプリは別コンテナ。 | [docs/storage/](docs/storage/) |
 | FCM WebPush 検証 | [`fcm-test/`](fcm-test/) | 利用者向け WebPush 購読サイト（**静的のみ**。Firebase 匿名認証 + Firestore。複数チャネルの登録・解除・購読状態表示）と、Digest 認証付き管理サイト（`/admin`）。 | [docs/fcm/](docs/fcm/) |
+| S3 共有リンク通知 | [`s3-share-notify/`](s3-share-notify/) | 管理画面からファイルを RustFS に置き、期限付き署名 URL を FCM トピックへ配信。FCM 未設定なら MOCK。Codespaces（`.devcontainer/s3-share-notify/`）で Docker 自動起動。 | [README](s3-share-notify/README.md) |
 
 ## 設計書一覧
 
