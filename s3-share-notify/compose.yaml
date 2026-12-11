@@ -33,6 +33,9 @@ services:
       S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-shareadmin}
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-change-me-please-123}
       FCM_TOPIC: ${FCM_TOPIC:-share}
+      # 管理画面の Basic 認証（ADMIN_PASS 未設定だと起動しない）
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASS: ${ADMIN_PASS:-}
       # 未設定なら MOCK モード（送信せず履歴にだけ記録）
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
       # 受信ページ（/subscribe.html）用。未設定なら受信ページは無効

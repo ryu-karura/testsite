@@ -2,12 +2,13 @@
   "name": "s3-share-notify",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "postStartCommand": "bash s3-share-notify/scripts/start.sh",
   "forwardPorts": [8090, 9101],
   "portsAttributes": {
-    "8090": { "label": "share-notify (管理画面)", "onAutoForward": "openBrowser" },
+    "8090": { "label": "share-notify (起動時に Public 化)", "onAutoForward": "openBrowser" },
     "9101": { "label": "RustFS Console", "onAutoForward": "silent" }
   },
   "secrets": {

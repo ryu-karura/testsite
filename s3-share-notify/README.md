@@ -9,9 +9,9 @@
 
 ```
 ブラウザ ──:8090──> app (Node.js / Express)
-                     ├─ /            管理画面（アップロード・配信・履歴）
-                     ├─ /subscribe.html  受信ページ（Firebase 設定時のみ有効）
-                     ├─ /api/*       share / history / status / subscribe
+                     ├─ /            管理画面（アップロード・配信・履歴）  [Basic 認証]
+                     ├─ /api/share, /api/history, /api/status            [Basic 認証]
+                     ├─ /subscribe.html, /api/subscribe  受信ページ（Firebase 設定時のみ有効）[公開]
                      └─ /s3/*  ───> rustfs:9000（GET/HEAD のみ中継）
                      └─ FCM 送信（firebase-admin、トピック宛）
 rustfs (S3 互換, 内部のみ。Console は 127.0.0.1:9101)
@@ -27,17 +27,29 @@ app は `Host: rustfs:9000` のまま中継するため、**署名と有効期�
 
 1. リポジトリで **Code → Codespaces → ︙ → New with options**、Dev container configuration で **s3-share-notify** を選んで作成する。
 2. 起動すると `scripts/start.sh` が自動実行され、`docker compose up -d --build` で起動する。
-3. 「ポート」タブの **8090** の転送 URL を開くと管理画面が表示される。
+3. 起動スクリプトが `gh codespace ports visibility 8090:public` でポート 8090 を **外部公開（Public）** にし、URL を表示する（`https://<codespace名>-8090.app.github.dev/`）。
+4. 管理画面はユーザー `admin`、パスワードは `s3-share-notify/.env` の `ADMIN_PASS`（初回起動時にランダム生成）でログインする。
 
-> [!NOTE]
-> 転送ポートは既定で Private（Codespaces のオーナーのみアクセス可）。他の人にダウンロードリンクを開いてもらう場合は、ポートの公開範囲を変更する。
+外部公開の範囲:
+
+| パス | 認証 | 用途 |
+|---|---|---|
+| `/`, `/app.js`, `/api/share`, `/api/history`, `/api/status` | Basic 認証 | 管理画面（アップロード・配信） |
+| `/s3/*` | なし（署名 URL で保護） | ダウンロード。期限切れ・改ざんは 403 |
+| `/subscribe.html`, `/config.js`, `/firebase-messaging-sw.js`, `/api/subscribe`, `/style.css` | なし | 通知の受信 |
+
+- Private のままにしたい場合は `.env` で `SHARE_PUBLIC=false` にする。
+- Public 化に失敗した場合（組織のポリシーで Public ポートが禁止されている場合など）はメッセージが出る。「ポート」タブで 8090 を右クリック → ポートの表示範囲 → Public で手動変更する。
+
+> [!CAUTION]
+> Public にすると URL を知っている人は誰でもアクセスできる。`ADMIN_PASS` は推測されにくい値にし、共有しないこと。Codespace を停止すると公開も止まる。
 
 ### ローカル
 
 ```bash
 cd s3-share-notify
 bash scripts/start.sh          # .env が無ければ .env.example からコピーして起動
-# 管理画面: http://localhost:8090/
+# 管理画面: http://localhost:8090/（admin / .env の ADMIN_PASS）
 docker compose down            # 停止（データも消す場合は down -v）
 ```
 
@@ -61,7 +73,8 @@ docker compose down            # 停止（データも消す場合は down -v）
 
 ## 制限（検証用の割り切り）
 
-- 管理画面に認証はない（ローカルは 127.0.0.1 にのみバインド。Codespaces は Private ポートであることが前提）。
+- 管理画面の認証は Basic 認証 1 ユーザーのみ（通信は Codespaces の HTTPS で保護。ローカルは 127.0.0.1 にのみバインド）。
+- `/api/subscribe` は認証なしのため、誰でも任意のトークンをトピックに登録できる。
 - 配信履歴はメモリにのみ保持する（再起動で消える）。アップロード上限は 100 MB。
 - 署名 URL の有効期限は最大 7 日（SigV4 の上限）。
 
@@ -71,4 +84,5 @@ docker compose down            # 停止（データも消す場合は down -v）
 - ✅ アップロード → 署名 URL を発行 → `/s3/` 経由でダウンロードできる（日本語ファイル名は Content-Disposition で復元）
 - ✅ 署名パラメータを改ざんすると 403、PUT は 405
 - ✅ 有効期限（1 分）を過ぎると 403
-- 実際の FCM 送信・受信と Codespaces 上での起動は未検証（Firebase プロジェクトの準備後に確認する）
+- ✅ 管理系パスは認証なし・誤パスワードで 401、公開系パスと `/s3/` ダウンロードは認証なしで 200
+- 実際の FCM 送信・受信と Codespaces 上での起動・Public 化は未検証（Firebase プロジェクトの準備後に確認する）
