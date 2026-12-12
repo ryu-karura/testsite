@@ -28,12 +28,12 @@
     </section>
 
     <section>
-      <h2>ファイルを共有して通知</h2>
+      <h2>通知を配信</h2>
       <form id="share-form">
-        <label>ファイル <input type="file" name="file" required></label>
-        <label>通知タイトル <input type="text" name="title" placeholder="ファイルが共有されました"></label>
-        <label>通知本文 <input type="text" name="body" placeholder="（空欄ならファイル名と有効期限）"></label>
-        <label>有効期限
+        <label>添付ファイル（任意。添付すると期限付きダウンロードリンクを通知に付ける）<input type="file" name="file"></label>
+        <label>通知タイトル <input type="text" name="title" placeholder="（空欄ならファイルあり: ファイルが共有されました / なし: お知らせ）"></label>
+        <label>通知本文 <input type="text" name="body" placeholder="（ファイルなしの場合はタイトルか本文が必須）"></label>
+        <label>リンクの有効期限（ファイル添付時のみ）
           <select name="expiresMin">
             <option value="5">5 分</option>
             <option value="60" selected>1 時間</option>
@@ -41,7 +41,7 @@
             <option value="10080">7 日（上限）</option>
           </select>
         </label>
-        <button type="submit">アップロードして配信</button>
+        <button type="submit">配信</button>
       </form>
       <p id="result" role="status"></p>
     </section>

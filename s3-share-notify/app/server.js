@@ -64,9 +64,9 @@ async function sendPush({ title, body, link }) {
   const message = {
     topic: TOPIC,
     notification: { title, body },
-    data: { url: link },
+    data: link ? { url: link } : {},
     // fcmOptions.link は HTTPS 必須（http://localhost のときは付けない）
-    webpush: link.startsWith('https://') ? { fcmOptions: { link } } : undefined,
+    webpush: link?.startsWith('https://') ? { fcmOptions: { link } } : undefined,
   };
   return { mode: 'FCM', id: await messaging.send(message) };
 }
@@ -92,35 +92,48 @@ app.get('/api/status', (_req, res) => {
 
 app.get('/api/history', (_req, res) => res.json(history));
 
+// ファイルは任意。ファイルなし → タイトル/本文だけの通知、ファイルあり → 期限付き署名 URL を付けて通知
 app.post('/api/share', upload.single('file'), async (req, res) => {
   try {
     const file = req.file;
-    if (!file) return res.status(400).json({ error: 'file is required' });
-    const baseUrl = new URL(req.body.baseUrl).origin; // ブラウザから見たこのサイトの origin
-    const expiresMin = Math.min(Math.max(Number(req.body.expiresMin) || 60, 1), MAX_EXPIRES_MIN);
-    const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    const key = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(originalName).slice(0, 16)}`;
+    const inputTitle = req.body.title?.trim() || '';
+    const inputBody = req.body.body?.trim() || '';
+    if (!file && !inputTitle && !inputBody) {
+      return res.status(400).json({ error: 'ファイルを添付しない場合は、通知タイトルか本文を入力してください' });
+    }
 
-    await s3.send(new PutObjectCommand({
-      Bucket: BUCKET, Key: key, Body: file.buffer,
-      ContentType: file.mimetype || 'application/octet-stream',
-    }));
+    let fileInfo = null;
+    let link = null;
+    let expiresAt = null;
+    if (file) {
+      const baseUrl = new URL(req.body.baseUrl).origin; // ブラウザから見たこのサイトの origin
+      const expiresMin = Math.min(Math.max(Number(req.body.expiresMin) || 60, 1), MAX_EXPIRES_MIN);
+      const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+      const key = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(originalName).slice(0, 16)}`;
 
-    const signed = new URL(await getSignedUrl(s3, new GetObjectCommand({
-      Bucket: BUCKET, Key: key,
-      ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(originalName)}`,
-    }), { expiresIn: expiresMin * 60 }));
-    // 署名は内部ホスト(rustfs:9000)で作成し、ブラウザには /s3 中継経由の URL を渡す
-    const link = `${baseUrl}/s3${signed.pathname}${signed.search}`;
+      await s3.send(new PutObjectCommand({
+        Bucket: BUCKET, Key: key, Body: file.buffer,
+        ContentType: file.mimetype || 'application/octet-stream',
+      }));
 
-    const title = req.body.title?.trim() || 'ファイルが共有されました';
-    const body = req.body.body?.trim() || `${originalName}（${expiresMin} 分有効）`;
+      const signed = new URL(await getSignedUrl(s3, new GetObjectCommand({
+        Bucket: BUCKET, Key: key,
+        ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(originalName)}`,
+      }), { expiresIn: expiresMin * 60 }));
+      // 署名は内部ホスト(rustfs:9000)で作成し、ブラウザには /s3 中継経由の URL を渡す
+      link = `${baseUrl}/s3${signed.pathname}${signed.search}`;
+      expiresAt = new Date(Date.now() + expiresMin * 60_000).toISOString();
+      fileInfo = { name: originalName, size: file.size, key, expiresMin };
+    }
+
+    const title = inputTitle || (fileInfo ? 'ファイルが共有されました' : 'お知らせ');
+    const body = inputBody || (fileInfo ? `${fileInfo.name}（${fileInfo.expiresMin} 分有効）` : '');
     const push = await sendPush({ title, body, link });
 
     const entry = {
-      at: new Date().toISOString(), file: originalName, size: file.size, key,
-      expiresAt: new Date(Date.now() + expiresMin * 60_000).toISOString(),
-      title, body, link, push,
+      at: new Date().toISOString(),
+      file: fileInfo?.name ?? null, size: fileInfo?.size ?? null, key: fileInfo?.key ?? null,
+      expiresAt, title, body, link, push,
     };
     history.unshift(entry);
     res.json(entry);

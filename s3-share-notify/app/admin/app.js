@@ -10,18 +10,27 @@ async function loadStatus() {
 
 function renderEntry(e) {
   const li = document.createElement('li');
-  const expired = new Date(e.expiresAt) < new Date();
+  const expired = e.expiresAt && new Date(e.expiresAt) < new Date();
   li.innerHTML = `
     <div><strong></strong> <span class="badge"></span></div>
     <div class="meta"></div>
-    <div><a target="_blank" rel="noopener">ダウンロードリンク</a> <button type="button">コピー</button></div>`;
-  li.querySelector('strong').textContent = e.file;
+    <div class="link"><a target="_blank" rel="noopener">ダウンロードリンク</a> <button type="button">コピー</button></div>`;
+  li.querySelector('strong').textContent = e.file ? e.file : e.title;
   li.querySelector('.badge').textContent = e.push.mode;
-  li.querySelector('.meta').textContent =
-    `${new Date(e.at).toLocaleString()} 配信 / ${(e.size / 1024).toFixed(1)} KB / 期限 ${new Date(e.expiresAt).toLocaleString()}${expired ? '（期限切れ）' : ''} / 「${e.title}」`;
-  const a = li.querySelector('a');
-  a.href = e.link;
-  li.querySelector('button').onclick = () => navigator.clipboard.writeText(e.link);
+  const parts = [`${new Date(e.at).toLocaleString()} 配信`];
+  if (e.file) {
+    parts.push(`${(e.size / 1024).toFixed(1)} KB`, `期限 ${new Date(e.expiresAt).toLocaleString()}${expired ? '（期限切れ）' : ''}`, `「${e.title}」`);
+  } else {
+    parts.push('添付なし');
+    if (e.body) parts.push(`「${e.body}」`);
+  }
+  li.querySelector('.meta').textContent = parts.join(' / ');
+  if (e.link) {
+    li.querySelector('a').href = e.link;
+    li.querySelector('.link button').onclick = () => navigator.clipboard.writeText(e.link);
+  } else {
+    li.querySelector('.link').remove();
+  }
   return li;
 }
 
