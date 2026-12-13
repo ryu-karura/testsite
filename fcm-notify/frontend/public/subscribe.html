@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FCM 通知配信 - 受信</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><h1>通知の受信</h1></header>
+  <main>
+    <section>
+      <p id="msg">読み込み中…</p>
+      <button id="btn" hidden>通知を受け取る</button>
+      <p><a href="./">管理画面へ戻る</a></p>
+    </section>
+  </main>
+  <script src="config.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging-compat.js"></script>
+  <script>
+    const cfg = window.APP_CONFIG;
+    const msg = document.getElementById('msg');
+    const btn = document.getElementById('btn');
+    if (!cfg.subscribeEnabled) {
+      msg.textContent = '受信ページは無効です（FCM_SERVICE_ACCOUNT_JSON / FIREBASE_WEB_CONFIG / FCM_VAPID_KEY が未設定）。';
+    } else {
+      msg.textContent = 'ボタンを押すと通知を許可し、トピックを購読します。';
+      btn.hidden = false;
+      firebase.initializeApp(cfg.firebase);
+      const messaging = firebase.messaging();
+      messaging.onMessage((p) => { msg.textContent = `受信: ${p.notification?.title} — ${p.data?.url}`; });
+      btn.onclick = async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+          const token = await messaging.getToken({ vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg });
+          const r = await fetch('api/subscribe', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+          });
+          const d = await r.json();
+          msg.textContent = d.success ? '購読しました。管理画面から配信すると通知が届きます。' : `購読失敗: ${d.errors || d.error}`;
+        } catch (e) {
+          msg.textContent = `エラー: ${e.message}`;
+        }
+      };
+    }
+  </script>
+</body>
+</html>

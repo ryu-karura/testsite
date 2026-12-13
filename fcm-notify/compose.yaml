@@ -1,0 +1,60 @@
+name: fcm-notify
+
+# バックエンドは 1 つだけ起動する: docker compose --profile python|php|java up -d --build
+# （scripts/start.sh は .env の BACKEND で選ぶ）
+
+x-backend: &backend
+  environment: &backend-env
+    PORT: "8080"
+    DATA_DIR: /data
+    APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8090}
+    # 管理画面の認証。ADMIN_PASS あり: Basic 認証 / 空: メールのワンタイムパスワード + パスキー
+    ADMIN_USER: ${ADMIN_USER:-admin}
+    ADMIN_PASS: ${ADMIN_PASS:-}
+    SMTP_URL: ${SMTP_URL:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    OWNER_EMAIL: ${OWNER_EMAIL:-}
+    GITHUB_USER: ${GITHUB_USER:-}
+    FCM_TOPIC: ${FCM_TOPIC:-notify}
+    # 未設定なら MOCK モード（送信せず履歴にだけ記録）
+    FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+    FIREBASE_WEB_CONFIG: ${FIREBASE_WEB_CONFIG:-}
+    FCM_VAPID_KEY: ${FCM_VAPID_KEY:-}
+  ports:
+    - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8090}:8080"
+  restart: unless-stopped
+
+services:
+  python:
+    <<: *backend
+    profiles: [python]
+    build: { context: ., dockerfile: python/Dockerfile }
+    image: fcm-notify-python:local
+    volumes: [python-data:/data]
+
+  php:
+    <<: *backend
+    profiles: [php]
+    build: { context: ., dockerfile: php/Dockerfile }
+    image: fcm-notify-php:local
+    volumes: [php-data:/data]
+
+  java:
+    <<: *backend
+    profiles: [java]
+    build: { context: ., dockerfile: java/Dockerfile }
+    image: fcm-notify-java:local
+    volumes: [java-data:/data]
+
+  # E2E テスト用 SMTP（tests/run.sh が使用）
+  mailpit:
+    profiles: [test]
+    image: axllent/mailpit:v1.29
+    ports: ["127.0.0.1:8025:8025"]
+
+# パスキーの公開鍵形式がライブラリごとに違うため、認証状態はバックエンドごとに分ける
+volumes:
+  python-data:
+  php-data:
+  java-data:
