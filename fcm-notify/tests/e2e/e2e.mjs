@@ -73,7 +73,7 @@ if (PHASE === '1') {
 
   // ステータス・配信
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('バックエンド'));
-  ok((await page.textContent('#status')).includes(`バックエンド: ${BACKEND}`), 'status shows backend name');
+  ok((await page.textContent('#status')).includes(`バックエンド: ${BACKEND.replace(/-tomcat$/, '')}`), 'status shows backend name');
   await page.click('#notify-form button');
   ok(await waitText('#result', 'エラー'), 'empty notify rejected');
   await page.fill('input[name=title]', 'メンテナンスのお知らせ');

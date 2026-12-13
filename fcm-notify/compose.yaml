@@ -43,9 +43,17 @@ services:
   java:
     <<: *backend
     profiles: [java]
-    build: { context: ., dockerfile: java/Dockerfile }
+    build: { context: ., dockerfile: java/Dockerfile, target: standalone }
     image: fcm-notify-java:local
     volumes: [java-data:/data]
+
+  # 同じ WAR を Tomcat に配置して動かす版
+  java-tomcat:
+    <<: *backend
+    profiles: [java-tomcat]
+    build: { context: ., dockerfile: java/Dockerfile, target: tomcat }
+    image: fcm-notify-java-tomcat:local
+    volumes: [java-tomcat-data:/data]
 
   # E2E テスト用 SMTP（tests/run.sh が使用）
   mailpit:
@@ -58,3 +66,4 @@ volumes:
   python-data:
   php-data:
   java-data:
+  java-tomcat-data:

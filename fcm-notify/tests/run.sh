@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# fcm-notify の E2E テスト。使い方: bash tests/run.sh python|php|java
+# fcm-notify の E2E テスト。使い方: bash tests/run.sh python|php|java|java-tomcat
 # Docker のみ必要（Playwright は公式イメージ内で実行）。指定バックエンドの認証状態 volume は初期化される。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-B=${1:?usage: tests/run.sh python|php|java}
+B=${1:?usage: tests/run.sh python|php|java|java-tomcat}
 PW_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble
 dc() { docker compose --profile "$B" --profile test "$@"; }
 fails=0
@@ -14,7 +14,7 @@ logs() { docker compose --profile "$B" logs --no-log-prefix "$B" 2>&1; }
 mails() { curl -s http://localhost:8025/api/v1/messages | grep -o '"total":[0-9]*' | cut -d: -f2; }
 
 export SMTP_URL=smtp://mailpit:1025 ADMIN_EMAIL=owner@example.com MAIL_FROM='fcm-notify <noreply@example.com>' ADMIN_PASS=
-docker compose --profile python --profile php --profile java --profile test down -v >/dev/null 2>&1 || true
+docker compose --profile python --profile php --profile java --profile java-tomcat --profile test down -v >/dev/null 2>&1 || true
 dc up -d mailpit >/dev/null 2>&1 && sleep 2
 dc up -d --build "$B" >/dev/null 2>&1
 wait_up
@@ -48,7 +48,7 @@ check "basic: no auth -> 401" '[ "$(code http://localhost:8090/)" = 401 ]'
 check "basic: wrong pass -> 401" '[ "$(code -u admin:x http://localhost:8090/api/status)" = 401 ]'
 check "basic: ok -> 200" '[ "$(code -u admin:t http://localhost:8090/api/status)" = 200 ]'
 check "basic: notify works" '[ "$(code -u admin:t -H "Content-Type: application/json" -d "{\"title\":\"t\"}" http://localhost:8090/api/notify)" = 200 ]'
-check "basic: status reports backend" 'curl -s -u admin:t http://localhost:8090/api/status | grep -q "\"backend\": *\"$B\""'
+check "basic: status reports backend" 'curl -s -u admin:t http://localhost:8090/api/status | grep -q "\"backend\": *\"${B%-tomcat}\""'
 
 dc down >/dev/null 2>&1
 echo "== $B: $([ $fails = 0 ] && echo ALL PASS || echo "$fails FAILED")"
