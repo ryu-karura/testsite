@@ -1,42 +1,33 @@
-"""OTP メール送信（SMTP）。SMTP_URL の値はログに出さない。"""
-from __future__ import annotations
-
-import logging
+"""OTP メール送信（SMTP、標準ライブラリのみ）。SMTP_URL の値はログに出さない。"""
 import smtplib
 import ssl
-from dataclasses import dataclass
 from email.message import EmailMessage
+from email.utils import parseaddr, formataddr
 from urllib.parse import unquote, urlparse
 
-log = logging.getLogger("fcm-notify.mail")
+from .support import log, mask_email
 
 HINT = "形式: smtps://ユーザー%40gmail.com:アプリパスワード@smtp.gmail.com:465（ユーザー名の @ は %40）"
 
 
-def mask_email(addr: str) -> str:
-    if "@" not in addr:
-        return addr[:2] + "***"
-    user, domain = addr.split("@", 1)
-    return f"{user[:2]}***@{domain}"
+class SmtpConfig(object):
+    def __init__(self, host, port, secure, user, password):
+        self.host = host
+        self.port = port
+        self.secure = secure
+        self.user = user
+        self.password = password
 
 
-@dataclass(frozen=True)
-class SmtpConfig:
-    host: str
-    port: int
-    secure: bool
-    user: str
-    password: str
-
-
-def parse_smtp_url(raw: str) -> SmtpConfig | None:
+def parse_smtp_url(raw, quiet=True):
     if not raw:
         return None
     try:
         u = urlparse(raw)
         port = u.port
     except ValueError:
-        log.error("[auth] SMTP_URL の形式が不正です（値は表示しません）。%s", HINT)
+        if not quiet:
+            log("[auth] SMTP_URL の形式が不正です（値は表示しません）。" + HINT)
         return None
     problems = []
     if u.scheme not in ("smtp", "smtps"):
@@ -46,24 +37,22 @@ def parse_smtp_url(raw: str) -> SmtpConfig | None:
     if bool(u.username) != bool(u.password):
         problems.append("ユーザー名とパスワードは両方指定するか、両方省略する")
     if problems:
-        log.error("[auth] SMTP_URL の形式が不正です: %s。%s", " / ".join(problems), HINT)
+        if not quiet:
+            log("[auth] SMTP_URL の形式が不正です: %s。%s" % (" / ".join(problems), HINT))
         return None
     secure = u.scheme == "smtps"
-    cfg = SmtpConfig(
-        host=u.hostname,
-        port=port or (465 if secure else 587),
-        secure=secure,
-        user=unquote(u.username or ""),
-        password=unquote(u.password or ""),
-    )
-    who = f"{mask_email(cfg.user)}@" if cfg.user else ""
-    log.info("[auth] SMTP: %s://%s%s:%d", u.scheme, who, cfg.host, cfg.port)
+    cfg = SmtpConfig(u.hostname, port or (465 if secure else 587), secure,
+                     unquote(u.username or ""), unquote(u.password or ""))
+    if not quiet:
+        who = mask_email(cfg.user) + "@" if cfg.user else ""
+        log("[auth] SMTP: %s://%s%s:%d" % (u.scheme, who, cfg.host, cfg.port))
     return cfg
 
 
-def send_mail(cfg: SmtpConfig, mail_from: str, to: str, subject: str, text: str) -> None:
+def send_mail(cfg, mail_from, to, subject, text):
     msg = EmailMessage()
-    msg["From"] = mail_from
+    name, addr = parseaddr(mail_from)
+    msg["From"] = formataddr((name, addr or "no-reply@localhost"))
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(text)
