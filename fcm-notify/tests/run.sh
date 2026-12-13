@@ -15,7 +15,8 @@ mails() { curl -s http://localhost:8025/api/v1/messages | grep -o '"total":[0-9]
 
 export SMTP_URL=smtp://mailpit:1025 ADMIN_EMAIL=owner@example.com MAIL_FROM='fcm-notify <noreply@example.com>' ADMIN_PASS=
 docker compose --profile python --profile php --profile java --profile test down -v >/dev/null 2>&1 || true
-dc up -d --build >/dev/null 2>&1
+dc up -d mailpit >/dev/null 2>&1 && sleep 2
+dc up -d --build "$B" >/dev/null 2>&1
 wait_up
 sleep 2
 check "startup OTP mail sent (no passkeys)" '[ "$(mails)" -ge 1 ]'

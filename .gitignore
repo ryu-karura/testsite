@@ -13,3 +13,10 @@ fcm-test/public-site/dist/
 fcm-test/public-site/firebase-config.js
 **/tests/e2e/node_modules/
 **/tests/e2e/.state.json
+**/php/app/vendor/
+**/php/app/data/
+**/python/app/lib/
+**/python/app/data/
+**/java/target/
+fcm-notify/dist/
+**/config.ini

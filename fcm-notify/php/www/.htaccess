@@ -1,0 +1,11 @@
+# fcm-notify（PHP / CGI）。すべてのリクエストを index.php に渡す。
+DirectoryIndex index.php
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # CGI に Authorization ヘッダー（Basic 認証）を渡す
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>

@@ -20,6 +20,9 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext(PHASE === '2' ? { storageState: STATE } : {});
 const page = await ctx.newPage();
 page.on('dialog', (d) => d.accept());
+const waitText = (sel, text, timeout = 15000) => page.waitForFunction(
+  ([q, t]) => (document.querySelector(q)?.textContent || '').includes(t), [sel, text], { timeout },
+).then(() => true, () => false);
 const cdp = await ctx.newCDPSession(page);
 await cdp.send('WebAuthn.enable');
 await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -50,13 +53,11 @@ if (PHASE === '1') {
   const code = await latestOtp();
   ok(/^\d{6}$/.test(code || ''), `OTP received by mail (${code})`);
   await page.click('#otp-send');
-  await page.waitForTimeout(500);
-  ok((await page.textContent('#msg')).includes('秒後'), 'resend rate limited');
+  ok(await waitText('#msg', '秒後'), 'resend rate limited');
 
   await page.fill('input[name=code]', code === '000000' ? '111111' : '000000');
   await page.click('#otp-form button');
-  await page.waitForTimeout(500);
-  ok((await page.textContent('#msg')).includes('違います'), 'wrong OTP rejected');
+  ok(await waitText('#msg', '違います'), 'wrong OTP rejected');
 
   await page.fill('input[name=code]', code);
   await page.click('#otp-form button');
@@ -74,14 +75,12 @@ if (PHASE === '1') {
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('バックエンド'));
   ok((await page.textContent('#status')).includes(`バックエンド: ${BACKEND}`), 'status shows backend name');
   await page.click('#notify-form button');
-  await page.waitForTimeout(800);
-  ok((await page.textContent('#result')).includes('エラー'), 'empty notify rejected');
+  ok(await waitText('#result', 'エラー'), 'empty notify rejected');
   await page.fill('input[name=title]', 'メンテナンスのお知らせ');
   await page.fill('textarea[name=body]', '明日 10:00〜11:00 は停止します');
   await page.click('#notify-form button');
-  await page.waitForFunction(() => document.querySelector('#result').textContent.includes('配信しました'));
-  await page.waitForTimeout(500);
-  ok((await page.textContent('#history')).includes('メンテナンスのお知らせ'), 'notify appears in history');
+  ok(await waitText('#result', '配信しました'), 'notify sent');
+  ok(await waitText('#history', 'メンテナンスのお知らせ'), 'notify appears in history');
 
   // パスキー登録 → 永続セッション
   await page.fill('#passkey-name', 'test-key');

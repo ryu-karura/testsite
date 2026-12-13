@@ -1,6 +1,10 @@
 **/__pycache__
 **/*.pyc
 java/target
-php/vendor
+php/app/vendor
+php/app/data
+python/app/lib
+python/app/data
+**/config.ini
 **/node_modules
 .env
