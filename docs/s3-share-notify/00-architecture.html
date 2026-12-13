@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s3-share-notify 構成図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--sub:light-dark(#555,#aaa);--card:light-dark(#fff,#161616);--line:light-dark(#d6d6d6,#333);--acc:#e4002b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
+header{border-top:6px solid var(--ink);padding-top:14px}
+h1{font:800 clamp(28px,4.5vw,44px)/1.05 "Archivo","Noto Sans JP",sans-serif;font-stretch:112%;margin:0 0 8px}
+.lead{color:var(--sub);margin:0 0 20px;max-width:70ch}
+figure{margin:0}
+svg{width:100%;height:auto;display:block}
+figcaption{color:var(--sub);font-size:14px;margin-top:8px;max-width:80ch}
+h2{font:800 22px/1.2 "Archivo","Noto Sans JP",sans-serif;margin:36px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 28px}
+.grid div{border-top:2px solid var(--ink);padding-top:8px}
+.grid b{display:block}
+.grid p{margin:4px 0 0;color:var(--sub);font-size:15px}
+.acc{color:var(--acc);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>s3-share-notify の構成</h1>
+  <p class="lead">GitHub Codespace の中で、Docker のコンテナ 2 つ（Node.js アプリと RustFS）が動く。外から入れるのは <span class="acc">Public に公開したポート 8090</span> だけで、メールと通知は外部サービスに送る。</p>
+</header>
+
+<figure>
+<svg viewBox="0 0 1000 620" role="img" aria-label="ブラウザはポート8090経由でappコンテナに接続し、appはRustFSにファイルを保存・中継し、GmailにOTPメール、FCMに通知を送る構成図">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--acc)"/></marker>
+  </defs>
+  <g font-family="Noto Sans JP, system-ui, sans-serif" fill="currentColor">
+
+  <!-- Codespace boundary -->
+  <rect x="240" y="40" width="530" height="480" fill="none" stroke="currentColor" stroke-dasharray="6 5" stroke-width="1.5"/>
+  <text x="252" y="32" font-size="13" font-weight="700">GitHub Codespace（Ubuntu 24.04 + docker-in-docker）</text>
+
+  <!-- Browsers -->
+  <rect x="20" y="100" width="180" height="100" style="fill:var(--card)" stroke="currentColor" stroke-width="1.5"/>
+  <text x="32" y="126" font-size="14" font-weight="700">管理者のブラウザ</text>
+  <text x="32" y="150" font-size="12">管理画面・配信</text>
+  <text x="32" y="170" font-size="12">ログイン（OTP／パスキー）</text>
+
+  <rect x="20" y="270" width="180" height="90" style="fill:var(--card)" stroke="currentColor" stroke-width="1.5"/>
+  <text x="32" y="296" font-size="14" font-weight="700">受信者のブラウザ</text>
+  <text x="32" y="320" font-size="12">ダウンロード</text>
+  <text x="32" y="340" font-size="12">受信ページ（通知の購読）</text>
+
+  <!-- app container -->
+  <rect x="290" y="70" width="240" height="320" style="fill:var(--card)" stroke="currentColor" stroke-width="2"/>
+  <text x="302" y="94" font-size="14" font-weight="700">app コンテナ</text>
+  <text x="410" y="94" font-size="12">Node.js 24 + Express 5</text>
+  <g font-size="12">
+    <rect x="302" y="110" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="133">静的配信（管理画面・ログイン・受信）</text>
+    <rect x="302" y="155" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="178">認証：OTP ＋ パスキー</text>
+    <rect x="302" y="200" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="223">FCM 送信（firebase-admin）</text>
+    <rect x="302" y="245" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="268">管理 API：/api/share ほか</text>
+    <rect x="302" y="290" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="313">/s3/* 中継（GET・HEAD のみ）</text>
+    <rect x="302" y="335" width="216" height="36" fill="none" style="stroke:var(--line)"/><text x="312" y="358">メモリ：配信履歴・OTP</text>
+  </g>
+
+  <!-- rustfs container -->
+  <rect x="600" y="245" width="150" height="135" style="fill:var(--card)" stroke="currentColor" stroke-width="2"/>
+  <text x="612" y="269" font-size="14" font-weight="700">rustfs コンテナ</text>
+  <text x="612" y="292" font-size="12">RustFS 1.0.7</text>
+  <text x="612" y="312" font-size="12">S3 API :9000</text>
+  <text x="612" y="330" font-size="12">（外部非公開）</text>
+  <text x="612" y="358" font-size="12">Console :9101 Private</text>
+
+  <!-- volumes -->
+  <rect x="290" y="440" width="240" height="56" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="302" y="462" font-size="13" font-weight="700">volume app-data</text>
+  <text x="302" y="483" font-size="12">auth-state.json（パスキー・署名鍵）</text>
+  <rect x="600" y="440" width="150" height="56" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <text x="612" y="462" font-size="13" font-weight="700">volume rustfs-data</text>
+  <text x="612" y="483" font-size="12">バケット share</text>
+
+  <!-- external services -->
+  <rect x="800" y="60" width="185" height="64" style="fill:var(--card)" stroke="currentColor" stroke-width="1.5"/>
+  <text x="812" y="84" font-size="14" font-weight="700">Codespaces secrets</text>
+  <text x="812" y="104" font-size="11.5">ADMIN_EMAIL・SMTP_URL</text>
+  <text x="812" y="119" font-size="11.5">MAIL_FROM</text>
+
+  <rect x="800" y="148" width="185" height="50" style="fill:var(--card)" stroke="currentColor" stroke-width="1.5"/>
+  <text x="812" y="170" font-size="14" font-weight="700">Gmail SMTP</text>
+  <text x="812" y="189" font-size="11.5">smtp.gmail.com:465</text>
+
+  <rect x="800" y="205" width="185" height="50" style="fill:var(--card)" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="812" y="227" font-size="14" font-weight="700">FCM（Google）</text>
+  <text x="812" y="246" font-size="11.5">未設定のため現在 MOCK</text>
+
+  <!-- arrows: public port (accent) -->
+  <g style="stroke:var(--acc)" stroke-width="2.2" fill="none">
+    <line x1="200" y1="150" x2="288" y2="150" marker-end="url(#arR)"/>
+    <line x1="200" y1="308" x2="288" y2="308" marker-end="url(#arR)"/>
+  </g>
+  <g font-size="11.5" style="fill:var(--acc)" font-weight="700">
+    <text x="206" y="141">HTTPS</text>
+    <text x="206" y="299">HTTPS</text>
+  </g>
+  <rect x="226" y="216" width="28" height="56" style="fill:var(--acc)"/>
+  <text x="240" y="236" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">8090</text>
+  <text x="240" y="252" font-size="10" fill="#fff" text-anchor="middle">Pub</text>
+  <text x="240" y="265" font-size="10" fill="#fff" text-anchor="middle">lic</text>
+
+  <!-- arrows: internal & outbound -->
+  <g stroke="currentColor" stroke-width="1.5" fill="none">
+    <line x1="530" y1="263" x2="598" y2="263" marker-end="url(#ar)"/>
+    <line x1="530" y1="308" x2="598" y2="308" marker-end="url(#ar)"/>
+    <line x1="530" y1="173" x2="798" y2="173" marker-end="url(#ar)"/>
+    <line x1="530" y1="223" x2="798" y2="223" marker-end="url(#ar)" stroke-dasharray="5 4"/>
+    <line x1="798" y1="92" x2="532" y2="92" marker-end="url(#ar)"/>
+    <line x1="410" y1="390" x2="410" y2="438" marker-end="url(#ar)"/>
+    <line x1="675" y1="380" x2="675" y2="438" marker-end="url(#ar)"/>
+    <polyline points="890,255 890,585 110,585 110,362" marker-end="url(#ar)" stroke-dasharray="5 4"/>
+  </g>
+  <g font-size="11.5">
+    <text x="540" y="257">PUT</text>
+    <text x="540" y="302">GET</text>
+    <text x="620" y="167">OTP メール（SMTPS）</text>
+    <text x="620" y="217">トピック宛て通知</text>
+    <text x="620" y="86">環境変数で注入</text>
+    <text x="418" y="420">保存</text>
+    <text x="683" y="420">保存</text>
+    <text x="400" y="605" text-anchor="middle">Web Push（FCM を設定した場合）</text>
+  </g>
+  </g>
+</svg>
+<figcaption>赤い矢印が外部からの入口。公開しているのはポート 8090 だけで、ダウンロードも app の /s3/* を経由して RustFS に届く。破線は FCM 関連で、FCM を設定するまでは実際には送らない（MOCK）。</figcaption>
+</figure>
+
+<h2>主な流れ</h2>
+<div class="grid">
+  <div><b>ログイン</b><p>起動時、パスキー未登録なら OTP を Gmail SMTP で ADMIN_EMAIL に送る。OTP で入って（15 分）パスキーを登録すると、以降はパスキーでログインし続けられる。</p></div>
+  <div><b>配信</b><p>管理 API がファイルを RustFS に PUT し、期限付きの署名 URL を作って FCM のトピックに通知する。ファイルは任意で、なければ文字だけの通知になる。</p></div>
+  <div><b>ダウンロード</b><p>受信者は署名 URL（/s3/…）を開く。app は GET を RustFS にそのまま中継し、期限切れや改ざんは RustFS が 403 で拒否する。</p></div>
+  <div><b>データの置き場所</b><p>ファイルは volume rustfs-data、パスキーと署名鍵は volume app-data。配信履歴と OTP はメモリだけで、再起動すると消える。</p></div>
+</div>
+</main>
+</body>
+</html>

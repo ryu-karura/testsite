@@ -7,6 +7,8 @@
 
 ## 構成
 
+構成図: [docs/s3-share-notify/00-architecture.html](../docs/s3-share-notify/00-architecture.html)（ブラウザで開く）
+
 ```
 ブラウザ ──:8090──> app (Node.js / Express)
                      ├─ /            管理画面（アップロード・配信・履歴・パスキー管理）[要ログイン]
