@@ -29,6 +29,12 @@
   - [00 構成図（HTML）](docs/s3-share-notify/00-architecture.html)
 - FCM 通知（3 言語バックエンド）
   - [01 バックエンド共通仕様](docs/fcm-notify/01-api.md)
+  - [10 MOCK から本番運用までの計画](docs/fcm-notify/10-rollout-plan.md)
+  - [11 Firebase プロジェクトの準備](docs/fcm-notify/11-firebase-setup.md)
+  - [12 設定値の登録](docs/fcm-notify/12-secrets-config.md)
+  - [13 Codespaces で実送信を検証する](docs/fcm-notify/13-verify-codespaces.md)
+  - [14 本番サーバーへの設置（さくら）](docs/fcm-notify/14-deploy-sakura.md)
+  - [15 本番切替と運用](docs/fcm-notify/15-operations.md)
 
 ## 状態（2026-12-10）
 

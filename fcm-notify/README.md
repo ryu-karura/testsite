@@ -2,6 +2,7 @@
 
 管理画面からタイトルと本文を入力し、FCM（Firebase Cloud Messaging）のトピックへプッシュ通知を配信するアプリ。
 バックエンドは Python・PHP・Java の 3 実装があり、どれも同じ API・同じ画面（`frontend/`）で動く。共通仕様は [docs/fcm-notify/01-api.md](../docs/fcm-notify/01-api.md)。
+MOCK から本番運用までの手順は [docs/fcm-notify/10-rollout-plan.md](../docs/fcm-notify/10-rollout-plan.md) から順に進める。
 
 - **PHP / Python**: Apache の CGI として動く。さくらのレンタルサーバーなど、CGI と `.htaccess` が使える共用サーバーに置ける。
 - **Java**: Spring Boot の実行可能 WAR。`java -jar` で単独起動しても、Tomcat などに WAR として配置してもよい。
