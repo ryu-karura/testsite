@@ -55,33 +55,25 @@ FCM_VAPID_KEY=B...
 
 ## C. さくらのレンタルサーバー（本番）
 
-JSON は `config.ini` に直接書かず、ファイルに置いてパスを書く。
+JSON は `config.ini` に直接書かず、ファイルとして `app/` に置き、そのパスを `config.ini` に書く。
 
-1. 鍵ファイルを `app/` の中に置く（公開ディレクトリの外）。
+| 置くもの | サーバーの置き場所 | パーミッション |
+|---|---|---|
+| `service-account.json` | `/home/<アカウント名>/fcm-notify/app/service-account.json` | `600` |
+| `firebase-web-config.json` | `/home/<アカウント名>/fcm-notify/app/firebase-web-config.json` | `600` |
+| `config.ini` | `/home/<アカウント名>/fcm-notify/app/config.ini` | `600` |
 
-   ```
-   ~/fcm-notify/app/service-account.json
-   ~/fcm-notify/app/firebase-web-config.json
-   ```
+`config.ini` に書く行（パスは**絶対パス**）:
 
-2. パーミッションを絞る（自分だけが読める）。
+```ini
+FCM_TOPIC="notify"
+FCM_SERVICE_ACCOUNT_JSON_FILE="/home/<アカウント名>/fcm-notify/app/service-account.json"
+FIREBASE_WEB_CONFIG_FILE="/home/<アカウント名>/fcm-notify/app/firebase-web-config.json"
+FCM_VAPID_KEY="B..."
+```
 
-   ```bash
-   chmod 600 ~/fcm-notify/app/service-account.json ~/fcm-notify/app/config.ini
-   ```
-
-   さくらのレンタルサーバーは CGI を自分のユーザー権限で動かすため（suEXEC）、`600` でもアプリから読める。
-
-3. `app/config.ini` に追記する。パスは**絶対パス**で書く。
-
-   ```ini
-   FCM_TOPIC="notify"
-   FCM_SERVICE_ACCOUNT_JSON_FILE="/home/<アカウント名>/fcm-notify/app/service-account.json"
-   FIREBASE_WEB_CONFIG_FILE="/home/<アカウント名>/fcm-notify/app/firebase-web-config.json"
-   FCM_VAPID_KEY="B..."
-   ```
-
-   `<アカウント名>` は、SSH で `echo $HOME` を実行すると分かる。
+- さくらのレンタルサーバーは CGI を自分のユーザー権限で動かすため、`600`（自分だけ読める）でもアプリから読める。
+- アップロードとパーミッションの変え方は [14-deploy-sakura.md](14-deploy-sakura.md) の 4 と 6。
 
 ## 鍵の保管
 

@@ -60,7 +60,7 @@ Python の依存（`ecdsa`・`rsa`・`pyasn1`）は純 Python なので、サー
 
 ### 2. アップロード
 
-さくらのレンタルサーバーで `https://<アカウント>.sakura.ne.jp/notify/` に置く例:
+さくらのレンタルサーバーで `https://<アカウント>.sakura.ne.jp/notify/` に置く例（置き場所・URL・パーミッションの一覧と FTP での手順は [docs/fcm-notify/14-deploy-sakura.md](../docs/fcm-notify/14-deploy-sakura.md)）:
 
 ```
 /home/<アカウント>/fcm-notify/app/        ← zip の app/（公開ディレクトリの外）

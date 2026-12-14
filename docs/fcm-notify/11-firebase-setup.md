@@ -170,7 +170,7 @@ jq -r .projectId firebase-web-config.json
 4. **「アプリケーションの制限」（Application restrictions）** で **「ウェブサイト」（Websites）** を選ぶ。
 5. 下に出る **「ウェブサイトの制限」（Website restrictions）** で **「追加」（Add）** を押し、受信ページを置く場所を 1 つずつ登録する。
    - Codespaces で検証する間: `https://*.app.github.dev/*`
-   - 本番: `https://example.sakura.ne.jp/*`（実際のドメインに置き換える）
+   - 本番: `https://<アカウント名>.sakura.ne.jp/*`（独自ドメインならそのドメイン）
 6. 一番下の **「保存」（Save）** を押す。反映まで最大 5 分ほどかかる。
 7. 制限を変えた後、受信ページの購読がまだ通ることを確認する。
 
