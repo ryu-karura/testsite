@@ -44,7 +44,7 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 | メソッド | パス | 内容 |
 |---|---|---|
 | GET | `/login.html` `/login.js` `/subscribe.html` `/style.css` `/vendor/*` | `FRONTEND_DIR/public` の静的ファイル |
-| GET | `/config.js` | `window.APP_CONFIG = {subscribeEnabled, firebase, vapidKey};` |
+| GET | `/config.js` | `window.APP_CONFIG = {subscribeEnabled, firebase, vapidKey};`（受信ページの表示名は [02-subscribe-screen.md](02-subscribe-screen.md) で追加予定） |
 | GET | `/firebase-messaging-sw.js` | 受信ページ用 Service Worker。無効時 404 |
 | POST | `/api/subscribe` | `{token}` → トピック購読。`{success, errors}`。無効時 404 |
 | GET | `/auth/info` | `{mode, loggedIn, hasPasskeys, mailTo, mailEnabled}`（Basic モードでは `{mode:"basic"}`） |

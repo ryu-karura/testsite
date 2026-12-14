@@ -24,6 +24,9 @@
 
 ## 3. 画面
 
+> [!NOTE]
+> 利用者向けの画面構成・文言・状態ごとの案内は [04-subscribe-screen-user.md](04-subscribe-screen-user.md) で置き換える。下の図と表は今の実装（検証用）のもの。
+
 ```
 ┌───────────────────────────────────────────────┐
 │ Web プッシュ購読テスト                         │
@@ -163,7 +166,7 @@ npm run test:e2e     # Playwright + Auth/Firestore エミュレータ 4 シナ�
 | Chrome / Edge（PC・Android） | ○ | Chromium で E2E 済（FCM 除く） |
 | Firefox | ○ | 🔵 要検証 |
 | Safari（macOS） | ○ | 🔵 要検証 |
-| Safari（iOS / iPadOS） | △ | ホーム画面に追加した PWA のみ。manifest 必要: `🟡［TBD: 対象にするか］` |
+| Safari（iOS / iPadOS） | △ | ホーム画面に追加した PWA のみ（iOS 16.4 以上）。manifest 必要: `🟡［TBD: 対象にするか］`。案内文は [04](04-subscribe-screen-user.md) §5 B |
 
 ## 10. 不正利用対策
 

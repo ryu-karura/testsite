@@ -25,10 +25,12 @@
   - [01 利用者向け WebPush 購読サイト設計（静的）](docs/fcm/01-webpush-subscribe-site.md)
   - [02 管理サイト設計（Digest 認証）](docs/fcm/02-admin-site.md)
   - [03 データ設計（Firestore）](docs/fcm/03-api-and-data.md)
+  - [04 利用者向け購読サイトの画面仕様（文言・状態）](docs/fcm/04-subscribe-screen-user.md)
 - S3 共有リンク通知
   - [00 構成図（HTML）](docs/s3-share-notify/00-architecture.html)
 - FCM 通知（3 言語バックエンド）
   - [01 バックエンド共通仕様](docs/fcm-notify/01-api.md)
+  - [02 受信ページの画面仕様（利用者向け）](docs/fcm-notify/02-subscribe-screen.md)
   - [10 MOCK から本番運用までの計画](docs/fcm-notify/10-rollout-plan.md)
   - [11 Firebase プロジェクトの準備](docs/fcm-notify/11-firebase-setup.md)
   - [12 設定値の登録](docs/fcm-notify/12-secrets-config.md)
