@@ -6,7 +6,7 @@
 ## 1. 公開（本番切替）
 
 1. [10-rollout-plan.md](10-rollout-plan.md) の「本番前に決めておくこと」を決め、必要な実装を済ませる。
-2. 受信者に受信ページの URL を案内する（`https://<アカウント名>.sakura.ne.jp/notify/subscribe.html`。一覧は [14-deploy-sakura.md](14-deploy-sakura.md) の 1-3）。
+2. 受信者に受信ページの URL を案内する（`https://<アカウント名>.sakura.ne.jp/notify/subscribe.html`。一覧は [14-deploy-sakura.md](14-deploy-sakura.md) の 1）。管理画面・ログイン画面の URL は利用者に案内しない。
    - 案内文に入れること: 「通知を受け取る」を押す → ブラウザで「許可」を選ぶ、止めたいときはブラウザのサイト設定で通知を「ブロック」にする。
    - iPhone・iPad は、今の実装では受け取れない（PWA 化していないため）。
 3. 最初の配信は、受信者に届いてよい内容（「通知のテストです」など）で行い、届いたか何人かに確認する。

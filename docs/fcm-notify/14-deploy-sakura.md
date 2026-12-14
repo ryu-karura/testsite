@@ -1,28 +1,49 @@
 # 14 本番サーバーへの設置（さくらのレンタルサーバー）
 
 PHP か Python のバックエンドを、さくらのレンタルサーバーに CGI として置く。
-一式の中身と置き方の基本は [fcm-notify/README.md](../../fcm-notify/README.md) の「レンタルサーバーに置く」も参照。
+このリポジトリ（Git）のフォルダから、必要なものを FTP ソフトでサーバーへアップロードする。
 
 この手順書では、次の名前で書く。実際の値に置き換えて読む。
 
 | 書き方 | 意味 | 例 |
 |---|---|---|
 | `<アカウント名>` | さくらのレンタルサーバーのアカウント名（初期ドメインの先頭部分） | `ryu-example` |
-| `<バックエンド>` | `php` か `python` | `php` |
+| `<リポジトリ>` | パソコン上のこのリポジトリのフォルダ | `C:\work\testsite`、`~/testsite` |
+| `<秘密フォルダ>` | Git の外に作る、設定と鍵を置くフォルダ（4-2 で作る） | `~/fcm-notify-secrets` |
 
-作業はパソコンで行い、SSH のコマンドは使わない（FTP ソフトでアップロードする）。SSH を使う場合の方法は最後の「参考」にある。
+## 1. 画面と URL
 
-## 1. 置き場所と URL の一覧
+設置すると、次の画面が使えるようになる。
 
-### 1-1. 完成したときのサーバーのフォルダ
+| 画面名（画面の見出し） | URL | 使う人 | ログイン | できること |
+|---|---|---|---|---|
+| 管理画面（FCM 通知配信） | `https://<アカウント名>.sakura.ne.jp/notify/` | 管理者 | 必要（未ログインならログイン画面へ移る） | 通知を配信する、配信履歴を見る、パスキーを登録・削除する |
+| ログイン画面（管理画面ログイン） | `https://<アカウント名>.sakura.ne.jp/notify/login.html` | 管理者 | 不要 | パスキー、またはメールのワンタイムパスワードでログインする |
+| 受信ページ（通知の受信） | `https://<アカウント名>.sakura.ne.jp/notify/subscribe.html` | 利用者（通知を受け取る人） | 不要 | 「通知を受け取る」を押して、通知を購読する |
+
+- 利用者に案内するのは**受信ページの URL だけ**。管理画面とログイン画面の URL は案内しない。
+- 受信ページには「管理画面へ戻る」のリンクがあるが、利用者が押してもログイン画面が出るだけで、管理画面には入れない。
+- このほかに、受信ページが裏で読み込むファイル（`/notify/firebase-messaging-sw.js`、`/notify/config.js`）と、画面が使う API（`/notify/api/...`、`/notify/auth/...`）がある。直接開くものではない。
+
+`config.ini` の `APP_ORIGIN` には、URL の**先頭部分だけ**（`https://<アカウント名>.sakura.ne.jp`）を書く。`/notify` は付けない。
+
+独自ドメインを使う場合:
+
+- ドメインの公開フォルダが `www/` なら、URL は `https://<独自ドメイン>/notify/...`、`APP_ORIGIN` は `https://<独自ドメイン>`。
+- 公開フォルダを `www/` 以外（例 `www/example/`）にしている場合は、以下の `www/notify/` を `www/example/notify/` に読み替える。公開フォルダは、コントロールパネルのドメインの設定で確認できる。
+- パスキーは `APP_ORIGIN` のドメインに紐づく。後でドメインを変えるとパスキーの登録し直しが必要になるので、最初から本番のドメインで設置する。
+
+## 2. 置き場所
+
+### 2-1. 完成したときのサーバーのフォルダ
 
 ```
 /home/<アカウント名>/                ← ホーム（Web からは見えない）
 ├── fcm-notify/
 │   └── app/                         ← アプリ本体（Web からは見えない）
-│       ├── config.ini               ← 設定（自分で作る）
-│       ├── service-account.json     ← FCM の鍵（段階 6 で置く）
-│       ├── firebase-web-config.json ← Web アプリ設定（段階 6 で置く）
+│       ├── config.ini               ← 設定（<秘密フォルダ> から）
+│       ├── service-account.json     ← FCM の鍵（<秘密フォルダ> から。手順 7 で置く）
+│       ├── firebase-web-config.json ← Web アプリ設定（<秘密フォルダ> から。手順 7 で置く）
 │       ├── data/                    ← パスキーなどの保存先（自動で作られる）
 │       ├── frontend/                ← 画面の HTML・JavaScript
 │       ├── src/ と vendor/          ← PHP の場合
@@ -38,43 +59,39 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 - **公開フォルダ `www/` に置くのは、入口の 2 ファイル（`.htaccess` と `index.php` / `index.cgi`）だけ。**
 - アプリ本体 `app/` は `www/` の**外**に置く。設定・鍵・パスキーが Web から見えないようにするため。
 
-### 1-2. どのフォルダをどこに置くか
+### 2-2. どのフォルダをどこに置くか（PHP）
 
-パソコン側は、手順 2 で作る zip を展開したフォルダ `fcm-notify-<バックエンド>/` の中。
-
-| パソコン側（zip の中） | サーバー側の置き場所 | Web から | パーミッション |
+| パソコン側（リポジトリのフォルダ） | サーバー側の置き場所 | Web から | パーミッション |
 |---|---|---|---|
-| `fcm-notify-<バックエンド>/app/` フォルダ（中身ごと） | `/home/<アカウント名>/fcm-notify/app/` | 見えない | そのまま |
-| `fcm-notify-<バックエンド>/www/.htaccess` | `/home/<アカウント名>/www/notify/.htaccess` | 入口 | `644` |
-| `fcm-notify-php/www/index.php`（PHP） | `/home/<アカウント名>/www/notify/index.php` | 入口 | `644` |
-| `fcm-notify-python/www/index.cgi`（Python） | `/home/<アカウント名>/www/notify/index.cgi` | 入口 | **`755`**（実行できるようにする） |
-| `app/config.ini`（手順 3 で作る） | `/home/<アカウント名>/fcm-notify/app/config.ini` | 見えない | **`600`** |
-| `service-account.json`（[11](11-firebase-setup.md) で作った鍵） | `/home/<アカウント名>/fcm-notify/app/service-account.json` | 見えない | **`600`** |
-| `firebase-web-config.json`（[11](11-firebase-setup.md) で作った設定） | `/home/<アカウント名>/fcm-notify/app/firebase-web-config.json` | 見えない | `600` |
+| `<リポジトリ>/fcm-notify/php/app/src/` | `/home/<アカウント名>/fcm-notify/app/src/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/php/app/vendor/`（4-1 で作る） | `/home/<アカウント名>/fcm-notify/app/vendor/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/frontend/` | `/home/<アカウント名>/fcm-notify/app/frontend/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/php/www/.htaccess` | `/home/<アカウント名>/www/notify/.htaccess` | 入口 | `644` |
+| `<リポジトリ>/fcm-notify/php/www/index.php` | `/home/<アカウント名>/www/notify/index.php` | 入口 | `644` |
+| `<秘密フォルダ>/config.ini` | `/home/<アカウント名>/fcm-notify/app/config.ini` | 見えない | **`600`** |
 
-- `www/` フォルダそのものではなく、**`www/` の中の 2 ファイル**を、サーバーの `www/notify/` に入れる。
-- `app/data/` は、最初にアクセスしたときに自動で作られる（パーミッション `700`）。
-- `config.sample.ini`・`composer.json`・`requirements.txt` は置いたままでよい（Web からは見えない）。
+### 2-3. どのフォルダをどこに置くか（Python）
 
-### 1-3. URL
+| パソコン側（リポジトリのフォルダ） | サーバー側の置き場所 | Web から | パーミッション |
+|---|---|---|---|
+| `<リポジトリ>/fcm-notify/python/app/fcm_notify/` | `/home/<アカウント名>/fcm-notify/app/fcm_notify/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/python/app/lib/`（4-1 で作る） | `/home/<アカウント名>/fcm-notify/app/lib/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/frontend/` | `/home/<アカウント名>/fcm-notify/app/frontend/` | 見えない | そのまま |
+| `<リポジトリ>/fcm-notify/python/www/.htaccess` | `/home/<アカウント名>/www/notify/.htaccess` | 入口 | `644` |
+| `<リポジトリ>/fcm-notify/python/www/index.cgi` | `/home/<アカウント名>/www/notify/index.cgi` | 入口 | **`755`**（実行できるようにする） |
+| `<秘密フォルダ>/config.ini` | `/home/<アカウント名>/fcm-notify/app/config.ini` | 見えない | **`600`** |
 
-| URL | 中身 | 使う人 |
-|---|---|---|
-| `https://<アカウント名>.sakura.ne.jp/notify/` | 管理画面（未ログインならログイン画面へ移る） | 管理者 |
-| `https://<アカウント名>.sakura.ne.jp/notify/login.html` | ログイン画面（OTP・パスキー） | 管理者 |
-| `https://<アカウント名>.sakura.ne.jp/notify/subscribe.html` | 受信ページ（通知の購読） | 受信者に案内する URL |
-| `https://<アカウント名>.sakura.ne.jp/notify/firebase-messaging-sw.js` | 通知を受け取る Service Worker（受信ページが自動で読む） | — |
+### 2-4. 置かないもの
 
-`config.ini` の `APP_ORIGIN` には、URL の**先頭部分だけ**（`https://<アカウント名>.sakura.ne.jp`）を書く。`/notify` は付けない。
+リポジトリの次のものは Docker 用・開発用なので、サーバーには置かない。
 
-独自ドメインを使う場合:
+- PHP: `fcm-notify/php/app/bin/`、`composer.json`、`composer.lock`、`fcm-notify/php/docker/`、`Dockerfile`
+- Python: `fcm-notify/python/app/startup.py`、`requirements.txt`、`fcm-notify/python/docker/`、`Dockerfile`
+- 共通: `fcm-notify/java/`、`fcm-notify/tests/`、`fcm-notify/scripts/`、`compose.yaml`
 
-- ドメインの公開フォルダが `www/` なら、URL は `https://<独自ドメイン>/notify/`、`APP_ORIGIN` は `https://<独自ドメイン>`。
-- ドメインの公開フォルダを `www/` 以外（例 `www/example/`）にしている場合は、`www/notify/` の代わりに `www/example/notify/` に置く。
-- 公開フォルダは、コントロールパネルのドメインの設定で確認できる。
-- パスキーは `APP_ORIGIN` のドメインに紐づく。後でドメインを変えるとパスキーの登録し直しが必要になるので、最初から本番のドメインで設置する。
+`app/data/` は、最初にアクセスしたときにサーバー上で自動で作られる（パーミッション `700`）。
 
-## 2. 事前準備（コントロールパネル）
+## 3. 事前準備（コントロールパネル）
 
 1. **HTTPS で開けることを確認する**
    - パスキーと Web Push はどちらも HTTPS が必須。
@@ -88,55 +105,62 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
    - この手順書では FileZilla（無料）を使う。https://filezilla-project.org/ から「FileZilla Client」を入れる。
    - 他の FTP ソフトでもよい。SFTP（ポート 22）で接続できるものを使う。
 
-## 3. パソコンで準備する
+## 4. パソコンで準備する
 
-### 3-1. 一式を作る
+### 4-1. 依存ライブラリを入れる
 
-リポジトリのフォルダで次を実行する（Docker が必要）。Claude に頼んでもよい。
+ライブラリのフォルダ（PHP の `vendor/`、Python の `lib/`）は Git に入っていないので、最初に一度作る。
+リポジトリのフォルダで、使うバックエンドの方を実行する（Docker が必要。Claude に頼んでもよい）。
+
+PHP:
 
 ```bash
-bash fcm-notify/scripts/package.sh php      # Python なら python
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/fcm-notify/php/app:/app" -w /app composer:2 \
+  install --no-dev --no-interaction --optimize-autoloader --ignore-platform-reqs --no-scripts
 ```
 
-`fcm-notify/dist/fcm-notify-php.zip` ができる。これをパソコン上の作業用フォルダに展開すると、`fcm-notify-php/app/` と `fcm-notify-php/www/` が出てくる。
+→ `fcm-notify/php/app/vendor/` ができる。
 
-### 3-2. 入口ファイルの「app の場所」を書き換える
+Python:
 
-入口ファイルは、何も変えないと「入口と同じ階層の `app/`」（つまり `www/app/`、Web から見える場所）を探してしまう。
-アップロード前に、テキストエディタ（メモ帳、VS Code など）で 1 行だけ書き換える。
-
-| バックエンド | ファイル | 書き換える行（前） | 書き換えた後 |
-|---|---|---|---|
-| PHP | `www/index.php` | `$appDir = getenv('FCM_NOTIFY_APP_DIR') ?: __DIR__ . '/../app';` | `$appDir = '/home/<アカウント名>/fcm-notify/app';` |
-| Python | `www/index.cgi` | `APP_DIR = os.environ.get("FCM_NOTIFY_APP_DIR") or os.path.join(...)` | `APP_DIR = "/home/<アカウント名>/fcm-notify/app"` |
-
-- Python の `index.cgi` は、保存するときの改行コードを **LF** のままにする（VS Code なら右下の表示が `LF`）。`CRLF` になると 500 エラーになる。
-- Python の `index.cgi` の 1 行目 `#!/usr/local/bin/python3` は変えない（さくらの python3 の場所）。
-
-### 3-3. config.ini を作る
-
-`app/config.sample.ini` をコピーして、同じ `app/` の中に `config.ini` という名前で保存し、次の項目を書き換える。
-
-```ini
-[fcm-notify]
-APP_ORIGIN="https://<アカウント名>.sakura.ne.jp"
-DATA_DIR="data"
-ADMIN_USER="admin"
-ADMIN_PASS=""
-SMTP_URL="smtps://you%40gmail.com:アプリパスワード@smtp.gmail.com:465"
-MAIL_FROM="fcm-notify <you@gmail.com>"
-ADMIN_EMAIL="you@gmail.com"
-GITHUB_USER="admin"
-FCM_TOPIC="notify"
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/fcm-notify/python/app:/app" -w /app python:3.8-slim \
+  pip install --no-cache-dir --no-compile --target lib -r requirements.txt
 ```
 
-- 最初は **FCM の行（`FCM_SERVICE_ACCOUNT_JSON_FILE` など）は `;` を付けたまま**にする。まず MOCK でログインまで確認する（手順 5）。
-- `SMTP_URL` は、Codespaces secrets に登録したものと同じ値でよい（Gmail のアプリパスワード入り）。
-- このファイルにはパスワードが入る。チャットに貼ったり、Git にコミットしたりしない。
+→ `fcm-notify/python/app/lib/` ができる。
 
-## 4. アップロードする（FileZilla）
+- どちらのフォルダも `.gitignore` に入っているので、`git status` には出ない。
+- ライブラリのバージョンを変えたとき（`composer.lock` か `requirements.txt` が変わったとき）は、作り直してアップロードし直す。
 
-### 4-1. 接続する
+### 4-2. 秘密フォルダと config.ini を作る
+
+設定と鍵は、パスワード相当の情報を含むので、**リポジトリの外**にフォルダ（`<秘密フォルダ>`）を作ってまとめる。
+
+1. リポジトリの外に `<秘密フォルダ>` を作る（例 `~/fcm-notify-secrets`）。
+2. `<リポジトリ>/fcm-notify/config.sample.ini` を `<秘密フォルダ>/config.ini` にコピーする。
+3. `config.ini` をテキストエディタで開き、次の項目を書き換える。
+
+   ```ini
+   [fcm-notify]
+   APP_ORIGIN="https://<アカウント名>.sakura.ne.jp"
+   DATA_DIR="data"
+   ADMIN_USER="admin"
+   ADMIN_PASS=""
+   SMTP_URL="smtps://you%40gmail.com:アプリパスワード@smtp.gmail.com:465"
+   MAIL_FROM="fcm-notify <you@gmail.com>"
+   ADMIN_EMAIL="you@gmail.com"
+   GITHUB_USER="admin"
+   FCM_TOPIC="notify"
+   ```
+
+   - 最初は **FCM の行（`FCM_SERVICE_ACCOUNT_JSON_FILE` など）は `;` を付けたまま**にする。まず MOCK でログインまで確認する（手順 6）。
+   - `SMTP_URL` は、Codespaces secrets に登録したものと同じ値でよい（Gmail のアプリパスワード入り）。
+4. [11-firebase-setup.md](11-firebase-setup.md) で作った `service-account.json` と `firebase-web-config.json` も、このフォルダに移しておく（手順 7 で使う）。
+
+## 5. アップロードする（FileZilla）
+
+### 5-1. 接続する
 
 1. FileZilla を起動し、上部の入力欄に次を入れて「クイック接続」を押す。
 
@@ -151,28 +175,63 @@ FCM_TOPIC="notify"
 3. 右側（サーバー側）に `/home/<アカウント名>` の中身が表示される。`www` フォルダがあることを確認する。
 4. 上部メニューの「転送」→「転送タイプ」で「バイナリ」を選ぶ（改行コードを変えずに送るため）。
 
-### 4-2. フォルダを作る
+### 5-2. フォルダを作る
 
-右側（サーバー側）で、空いているところを右クリック →「ディレクトリの作成」で、次の 2 つを作る。
+右側（サーバー側）で、空いているところを右クリック →「ディレクトリの作成」で、次の 3 つを作る。
 
-| 作る場所（右側で開いておくフォルダ） | 作るフォルダ名 | 結果 |
+| 右側で開いておくフォルダ | 作るフォルダ名 | 結果 |
 |---|---|---|
 | `/home/<アカウント名>` | `fcm-notify` | `/home/<アカウント名>/fcm-notify` |
+| `/home/<アカウント名>/fcm-notify` | `app` | `/home/<アカウント名>/fcm-notify/app` |
 | `/home/<アカウント名>/www` | `notify` | `/home/<アカウント名>/www/notify` |
 
-### 4-3. アップロードする
+### 5-3. アップロードする
 
-左側（パソコン側）で展開したフォルダを開き、右側にドラッグする。
+左側（パソコン側）でフォルダを開き、選んだものを右側にドラッグする。上から順に行う。
 
-| 左側で選ぶもの | 右側で開いておくフォルダ |
-|---|---|
-| `fcm-notify-<バックエンド>/app` フォルダ | `/home/<アカウント名>/fcm-notify` |
-| `fcm-notify-<バックエンド>/www` の中の `.htaccess` と `index.php`（または `index.cgi`） | `/home/<アカウント名>/www/notify` |
+PHP の場合:
+
+| 左側で開くフォルダ | 選ぶもの | 右側で開いておくフォルダ |
+|---|---|---|
+| `<リポジトリ>/fcm-notify/php/app` | `src` と `vendor` の 2 フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify` | `frontend` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<秘密フォルダ>` | `config.ini` | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify/php/www` | `.htaccess` と `index.php` | `/home/<アカウント名>/www/notify` |
+
+Python の場合:
+
+| 左側で開くフォルダ | 選ぶもの | 右側で開いておくフォルダ |
+|---|---|---|
+| `<リポジトリ>/fcm-notify/python/app` | `fcm_notify` と `lib` の 2 フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify` | `frontend` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<秘密フォルダ>` | `config.ini` | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify/python/www` | `.htaccess` と `index.cgi` | `/home/<アカウント名>/www/notify` |
 
 - `.htaccess` は名前が `.` で始まるため、左側で見えないことがある。上部メニューの「サーバー」→「隠しファイルを強制表示」を選ぶか、パソコンの設定で隠しファイルを表示する。
-- `app` フォルダは PHP の場合ファイル数が多く、数分かかる。
+- PHP の `vendor` はファイル数が多く、数分かかる。
+- Python の `lib` に `__pycache__` フォルダがあれば、アップロードしなくてよい。
 
-### 4-4. パーミッションを変える
+### 5-4. 入口ファイルの「app の場所」を書き換える（サーバー上で）
+
+入口ファイルは、何も変えないと「入口と同じ階層の `app/`」（つまり `www/app/`）を探す。サーバー上のファイルを 1 行だけ書き換える。
+リポジトリのファイルは書き換えない（Git に差分が出るため）。
+
+1. 右側で `/home/<アカウント名>/www/notify` を開く。
+2. `index.php`（Python は `index.cgi`）を右クリック →「表示/編集」を選ぶ。パソコンのテキストエディタで開く。
+3. 次の行を書き換えて保存する。
+
+   | バックエンド | 書き換える行（前） | 書き換えた後 |
+   |---|---|---|
+   | PHP | `$appDir = getenv('FCM_NOTIFY_APP_DIR') ?: __DIR__ . '/../app';` | `$appDir = '/home/<アカウント名>/fcm-notify/app';` |
+   | Python | `APP_DIR = os.environ.get("FCM_NOTIFY_APP_DIR") or os.path.join(...)` | `APP_DIR = "/home/<アカウント名>/fcm-notify/app"` |
+
+4. FileZilla に戻ると「ファイルが変更されました。サーバーにアップロードしますか？」のような確認が出るので、「はい」を押す。
+
+- Python の `index.cgi` は、改行コードを **LF** のまま保存する（VS Code なら右下の表示が `LF`）。`CRLF` になると 500 エラーになる。
+- Python の `index.cgi` の 1 行目 `#!/usr/local/bin/python3` は変えない（さくらの python3 の場所）。
+- リポジトリを更新して入口ファイルをアップロードし直したときは、この書き換えをもう一度行う。
+
+### 5-5. パーミッションを変える
 
 右側でファイルを右クリック →「ファイルのパーミッション」を開き、「数値」の欄に値を入れて「OK」を押す。
 
@@ -181,20 +240,20 @@ FCM_TOPIC="notify"
 | `/home/<アカウント名>/fcm-notify/app/config.ini` | `600` |
 | `/home/<アカウント名>/www/notify/index.cgi`（Python のみ） | `755` |
 
-### 4-5. 置けたか確認する
+### 5-6. 置けたか確認する
 
-右側で、1-1 の図と同じになっていることを確認する。特に次の 3 点。
+右側で、2-1 の図と同じになっていることを確認する。特に次の 3 点。
 
 - [ ] `/home/<アカウント名>/www/notify/` に `.htaccess` と入口ファイルの 2 つだけがある
 - [ ] `/home/<アカウント名>/www/` の中に `app` フォルダが**ない**
-- [ ] `/home/<アカウント名>/fcm-notify/app/config.ini` がある
+- [ ] `/home/<アカウント名>/fcm-notify/app/` に `config.ini` と `frontend/` がある
 
-## 5. MOCK で動作確認
+## 6. MOCK で動作確認（管理者）
 
-1. `https://<アカウント名>.sakura.ne.jp/notify/` を開くと、ログイン画面（`/notify/login.html`）に移ること。
+1. 管理画面 `https://<アカウント名>.sakura.ne.jp/notify/` を開くと、ログイン画面（`/notify/login.html`）に移ること。
 2. 初回は起動時の OTP メールがないので、ログイン画面の「ワンタイムパスワードを再送」を押す。
 3. 届いた OTP でログインし、管理画面の「パスキーを登録」でパスキーを登録する。
-4. 状態表示が「FCM: MOCK（送信せず履歴のみ）」で、配信すると履歴に残ること。
+4. 管理画面の状態表示が「FCM: MOCK（送信せず履歴のみ）」で、配信すると配信履歴に残ること。
 5. Web から見えてはいけないものが見えないこと。次の URL を開き、どれも 403 か 404 になればよい。
    - `https://<アカウント名>.sakura.ne.jp/app/config.ini`（`app/` を誤って `www/` に置いていないか）
    - `https://<アカウント名>.sakura.ne.jp/notify/.htaccess`
@@ -204,17 +263,18 @@ FCM_TOPIC="notify"
 
 | 症状 | 確認すること |
 |---|---|
-| 500 Internal Server Error | 入口ファイルの `app/` の場所（3-2）。Python: `index.cgi` の 1 行目と `755`、改行コードが LF か。詳細はエラーログ（コントロールパネルのログ） |
+| 500 Internal Server Error | 入口ファイルの `app` の場所（5-4）。Python: `index.cgi` の 1 行目と `755`、改行コードが LF か。詳細はエラーログ（コントロールパネルのログ） |
+| 画面が真っ白、または 404 | `app/frontend/` をアップロードしたか |
 | POST だけ 403 になる | さくらの「WAF」が誤検知している。コントロールパネルの WAF ログを見て、`/notify/` で WAF を無効にする |
 | OTP メールが届かない | `SMTP_URL` の形式。送信できなかった理由と OTP は、エラーログ（コントロールパネルのログ）に出る |
 | パスキー登録で失敗 | `APP_ORIGIN` が実際の URL の origin と完全に一致しているか（`https://`、`www` の有無） |
 
-## 6. FCM を有効にする
+## 7. FCM を有効にする（管理者）
 
-1. FileZilla で、[11-firebase-setup.md](11-firebase-setup.md) で作った 2 つのファイルを `/home/<アカウント名>/fcm-notify/app/` にアップロードし、パーミッションを `600` にする（1-2 の表）。
+1. FileZilla で、`<秘密フォルダ>` の 2 つのファイルを `/home/<アカウント名>/fcm-notify/app/` にアップロードし、それぞれパーミッションを `600` にする。
    - `service-account.json`
    - `firebase-web-config.json`
-2. パソコンの `config.ini` で、FCM の行の先頭の `;` を外して書き換え、もう一度アップロードして上書きする（上書き後もパーミッションが `600` か確認する）。
+2. `<秘密フォルダ>/config.ini` で、FCM の行の先頭の `;` を外して書き換え、もう一度アップロードして上書きする（上書き後もパーミッションが `600` か確認する）。
 
    ```ini
    FCM_TOPIC="notify"
@@ -224,8 +284,22 @@ FCM_TOPIC="notify"
    ```
 
 3. 管理画面を再読み込みし、状態表示が「FCM: 送信有効 / トピック: notify」になること。
-4. 自分のブラウザで `https://<アカウント名>.sakura.ne.jp/notify/subscribe.html` を開いて購読し、配信して届くこと（フォアグラウンド・バックグラウンド）。
+4. 自分のブラウザで受信ページ `https://<アカウント名>.sakura.ne.jp/notify/subscribe.html` を開いて購読し、管理画面から配信して届くこと（受信ページを開いたまま・閉じた状態の両方）。
 5. Firebase の API キーを制限している場合は、本番ドメインを許可しておく（[11-firebase-setup.md](11-firebase-setup.md) の 6）。
+
+## 8. 更新するとき
+
+リポジトリを更新（`git pull`）した後は、変わったフォルダだけをアップロードし直す。
+
+| 変わったもの | アップロードし直すもの |
+|---|---|
+| 画面（`fcm-notify/frontend/`） | `frontend` フォルダ |
+| PHP の本体（`fcm-notify/php/app/src/`） | `src` フォルダ |
+| Python の本体（`fcm-notify/python/app/fcm_notify/`） | `fcm_notify` フォルダ |
+| ライブラリ（`composer.lock`・`requirements.txt`） | 4-1 で作り直してから `vendor` / `lib` フォルダ |
+| 入口（`fcm-notify/*/www/`） | 入口ファイルと `.htaccess`。入口ファイルは 5-4 の書き換えをもう一度行う |
+
+`config.ini`、鍵ファイル、`app/data/` は上書きしない。`app/data/` を消すと、登録したパスキーが消える。
 
 ## 完了の確認
 
@@ -236,18 +310,7 @@ FCM_TOPIC="notify"
 
 次は [15-operations.md](15-operations.md)。
 
-## 参考: SSH で置く場合
+## 参考: 一式を zip にまとめて置く場合
 
-コントロールパネルで SSH を使える場合は、FileZilla の代わりに次でも置ける（手順 3 で入口ファイルと `config.ini` を準備し、zip にし直してアップロードした後）。
-
-```bash
-cd ~
-unzip -o fcm-notify-php.zip -d fcm-notify-tmp          # Python なら fcm-notify-python.zip
-mkdir -p fcm-notify www/notify
-cp -R fcm-notify-tmp/fcm-notify-php/app fcm-notify/
-cp fcm-notify-tmp/fcm-notify-php/www/.htaccess fcm-notify-tmp/fcm-notify-php/www/index.php www/notify/
-chmod 600 fcm-notify/app/config.ini
-# Python のときだけ: chmod 755 www/notify/index.cgi
-rm -rf fcm-notify-tmp fcm-notify-php.zip
-which python3 && python3 --version                     # Python のとき: 3.8 以上で /usr/local/bin/python3 か確認
-```
+`bash fcm-notify/scripts/package.sh php`（または `python`）を実行すると、4-1 のライブラリと `frontend/` まで入った一式が `fcm-notify/dist/fcm-notify-<php|python>.zip` にできる。
+展開した `fcm-notify-<php|python>/app/` の中身を `/home/<アカウント名>/fcm-notify/app/` に、`www/` の中の 2 ファイルを `/home/<アカウント名>/www/notify/` に置けば、2-2・2-3 と同じ結果になる（`config.ini` と 5-4 の書き換えは同じく必要）。
