@@ -10,6 +10,7 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 | `<アカウント名>` | さくらのレンタルサーバーのアカウント名（初期ドメインの先頭部分） | `ryu-example` |
 | `<リポジトリ>` | パソコン上のこのリポジトリのフォルダ | `C:\work\testsite`、`~/testsite` |
 | `<秘密フォルダ>` | Git の外に作る、設定と鍵を置くフォルダ（4-2 で作る） | `~/fcm-notify-secrets` |
+| `<リリース>` | GitHub Release からダウンロードした zip を展開したフォルダ（4-1） | `~/Downloads/fcm-notify-php-1.0.0` |
 
 ## 1. 画面と URL
 
@@ -64,7 +65,7 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 | パソコン側（リポジトリのフォルダ） | サーバー側の置き場所 | Web から | パーミッション |
 |---|---|---|---|
 | `<リポジトリ>/fcm-notify/php/app/src/` | `/home/<アカウント名>/fcm-notify/app/src/` | 見えない | そのまま |
-| `<リポジトリ>/fcm-notify/php/app/vendor/`（4-1 で作る） | `/home/<アカウント名>/fcm-notify/app/vendor/` | 見えない | そのまま |
+| `<リリース>/fcm-notify-php/app/vendor/`（4-1 で取得） | `/home/<アカウント名>/fcm-notify/app/vendor/` | 見えない | そのまま |
 | `<リポジトリ>/fcm-notify/frontend/` | `/home/<アカウント名>/fcm-notify/app/frontend/` | 見えない | そのまま |
 | `<リポジトリ>/fcm-notify/php/www/.htaccess` | `/home/<アカウント名>/www/notify/.htaccess` | 入口 | `644` |
 | `<リポジトリ>/fcm-notify/php/www/index.php` | `/home/<アカウント名>/www/notify/index.php` | 入口 | `644` |
@@ -75,7 +76,7 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 | パソコン側（リポジトリのフォルダ） | サーバー側の置き場所 | Web から | パーミッション |
 |---|---|---|---|
 | `<リポジトリ>/fcm-notify/python/app/fcm_notify/` | `/home/<アカウント名>/fcm-notify/app/fcm_notify/` | 見えない | そのまま |
-| `<リポジトリ>/fcm-notify/python/app/lib/`（4-1 で作る） | `/home/<アカウント名>/fcm-notify/app/lib/` | 見えない | そのまま |
+| `<リリース>/fcm-notify-python/app/lib/`（4-1 で取得） | `/home/<アカウント名>/fcm-notify/app/lib/` | 見えない | そのまま |
 | `<リポジトリ>/fcm-notify/frontend/` | `/home/<アカウント名>/fcm-notify/app/frontend/` | 見えない | そのまま |
 | `<リポジトリ>/fcm-notify/python/www/.htaccess` | `/home/<アカウント名>/www/notify/.htaccess` | 入口 | `644` |
 | `<リポジトリ>/fcm-notify/python/www/index.cgi` | `/home/<アカウント名>/www/notify/index.cgi` | 入口 | **`755`**（実行できるようにする） |
@@ -107,10 +108,19 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 
 ## 4. パソコンで準備する
 
-### 4-1. 依存ライブラリを入れる
+### 4-1. 依存ライブラリを取得する
 
-ライブラリのフォルダ（PHP の `vendor/`、Python の `lib/`）は Git に入っていないので、最初に一度作る。
-リポジトリのフォルダで、使うバックエンドの方を実行する（Docker が必要。Claude に頼んでもよい）。
+ライブラリのフォルダ（PHP の `vendor/`、Python の `lib/`）は Git に入っていない。
+GitHub Actions の手動リリースで作った zip から取り出す（リリースの作り方は [fcm-notify/README.md](../../fcm-notify/README.md) の「リリース（GitHub Actions）」）。
+
+1. ブラウザで GitHub のリポジトリを開き、右側の「Releases」→ 使うリリース（例「fcm-notify PHP 1.0.0」）を開く。
+2. 「Assets」の `fcm-notify-php-1.0.0.zip`（Python は `fcm-notify-python-1.0.0.zip`）を押してダウンロードする。
+3. zip を展開する。展開したフォルダが `<リリース>`。中に `fcm-notify-php/app/vendor/`（Python は `fcm-notify-python/app/lib/`）がある。
+
+- リリースの zip は、Git のフォルダ（`src/`・`fcm_notify/`・`frontend/`・入口）と同じ内容も含んでいる。リリースを作ったときのコミットがリリースノートに書かれているので、Git 側も同じコミットに合わせておく。
+- zip の中身だけで設置してもよい（この手順書の最後の「参考」）。
+
+Docker がある場合は、リリースを使わずに手元で作ることもできる。リポジトリのフォルダで、使うバックエンドの方を実行する。
 
 PHP:
 
@@ -130,8 +140,8 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/fcm-notify/python/a
 
 → `fcm-notify/python/app/lib/` ができる。
 
-- どちらのフォルダも `.gitignore` に入っているので、`git status` には出ない。
-- ライブラリのバージョンを変えたとき（`composer.lock` か `requirements.txt` が変わったとき）は、作り直してアップロードし直す。
+- 手元で作った場合は、2-2・2-3 と 5-3 の `<リリース>/fcm-notify-<バックエンド>/app/vendor`（`lib`）を、`<リポジトリ>/fcm-notify/<バックエンド>/app/vendor`（`lib`）に読み替える。どちらも `.gitignore` に入っているので、`git status` には出ない。
+- ライブラリのバージョンが変わったとき（`composer.lock` か `requirements.txt` が変わったとき）は、新しいリリースを作って取得し直し、アップロードし直す。
 
 ### 4-2. 秘密フォルダと config.ini を作る
 
@@ -193,7 +203,8 @@ PHP の場合:
 
 | 左側で開くフォルダ | 選ぶもの | 右側で開いておくフォルダ |
 |---|---|---|
-| `<リポジトリ>/fcm-notify/php/app` | `src` と `vendor` の 2 フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify/php/app` | `src` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リリース>/fcm-notify-php/app` | `vendor` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
 | `<リポジトリ>/fcm-notify` | `frontend` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
 | `<秘密フォルダ>` | `config.ini` | `/home/<アカウント名>/fcm-notify/app` |
 | `<リポジトリ>/fcm-notify/php/www` | `.htaccess` と `index.php` | `/home/<アカウント名>/www/notify` |
@@ -202,7 +213,8 @@ Python の場合:
 
 | 左側で開くフォルダ | 選ぶもの | 右側で開いておくフォルダ |
 |---|---|---|
-| `<リポジトリ>/fcm-notify/python/app` | `fcm_notify` と `lib` の 2 フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リポジトリ>/fcm-notify/python/app` | `fcm_notify` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
+| `<リリース>/fcm-notify-python/app` | `lib` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
 | `<リポジトリ>/fcm-notify` | `frontend` フォルダ | `/home/<アカウント名>/fcm-notify/app` |
 | `<秘密フォルダ>` | `config.ini` | `/home/<アカウント名>/fcm-notify/app` |
 | `<リポジトリ>/fcm-notify/python/www` | `.htaccess` と `index.cgi` | `/home/<アカウント名>/www/notify` |
@@ -296,7 +308,7 @@ Python の場合:
 | 画面（`fcm-notify/frontend/`） | `frontend` フォルダ |
 | PHP の本体（`fcm-notify/php/app/src/`） | `src` フォルダ |
 | Python の本体（`fcm-notify/python/app/fcm_notify/`） | `fcm_notify` フォルダ |
-| ライブラリ（`composer.lock`・`requirements.txt`） | 4-1 で作り直してから `vendor` / `lib` フォルダ |
+| ライブラリ（`composer.lock`・`requirements.txt`） | 新しいリリースの `vendor` / `lib` フォルダ（4-1） |
 | 入口（`fcm-notify/*/www/`） | 入口ファイルと `.htaccess`。入口ファイルは 5-4 の書き換えをもう一度行う |
 
 `config.ini`、鍵ファイル、`app/data/` は上書きしない。`app/data/` を消すと、登録したパスキーが消える。
@@ -310,7 +322,7 @@ Python の場合:
 
 次は [15-operations.md](15-operations.md)。
 
-## 参考: 一式を zip にまとめて置く場合
+## 参考: リリースの zip だけで置く場合
 
-`bash fcm-notify/scripts/package.sh php`（または `python`）を実行すると、4-1 のライブラリと `frontend/` まで入った一式が `fcm-notify/dist/fcm-notify-<php|python>.zip` にできる。
+リリースの zip（4-1）には、ライブラリと `frontend/` まで入った一式が入っている。手元で `bash fcm-notify/scripts/package.sh php`（または `python`）を実行しても、同じものが `fcm-notify/dist/` にできる。
 展開した `fcm-notify-<php|python>/app/` の中身を `/home/<アカウント名>/fcm-notify/app/` に、`www/` の中の 2 ファイルを `/home/<アカウント名>/www/notify/` に置けば、2-2・2-3 と同じ結果になる（`config.ini` と 5-4 の書き換えは同じく必要）。

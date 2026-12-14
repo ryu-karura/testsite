@@ -103,6 +103,33 @@ DATA_DIR=./data APP_ORIGIN=http://localhost:8080 java -jar target/fcm-notify.war
 - Docker では `java`（単独起動）と `java-tomcat`（Tomcat に配置）の 2 つの profile がある。
 - OTP・チャレンジ・配信履歴はメモリに持つため、複数台に分散させる構成には向かない。
 
+## リリース（GitHub Actions）
+
+依存ライブラリ込みの一式を、手動実行の GitHub Actions で作り、GitHub Release に公開する。バックエンドごとに別のワークフローになっている。
+
+| ワークフロー（Actions タブでの名前） | ファイル | 公開されるもの | タグ |
+|---|---|---|---|
+| Release: fcm-notify PHP | [.github/workflows/release-fcm-notify-php.yml](../.github/workflows/release-fcm-notify-php.yml) | `fcm-notify-php-<版>.zip`（`app/vendor/` 入り） | `fcm-notify-php-v<版>` |
+| Release: fcm-notify Python | [.github/workflows/release-fcm-notify-python.yml](../.github/workflows/release-fcm-notify-python.yml) | `fcm-notify-python-<版>.zip`（`app/lib/` 入り） | `fcm-notify-python-v<版>` |
+| Release: fcm-notify Java | [.github/workflows/release-fcm-notify-java.yml](../.github/workflows/release-fcm-notify-java.yml) | `fcm-notify-java-<版>.war`（依存ライブラリと画面入り）、`config.sample.ini` | `fcm-notify-java-v<版>` |
+
+どれにも SHA-256 のチェックサム（`.sha256`）が付く。zip の中身は `scripts/package.sh` で作るものと同じ。
+
+実行のしかた:
+
+1. GitHub のリポジトリで「Actions」タブを開く。
+2. 左の一覧から、使うワークフロー（例「Release: fcm-notify PHP」）を選ぶ。
+3. 右側の「Run workflow」を押し、次を入れて緑の「Run workflow」を押す。
+   - Use workflow from: リリースするブランチ
+   - バージョン: `1.0.0` の形（`1.0.0-rc.1` のような形も可）。同じバージョンを 2 回は作れない
+   - プレリリースとして公開する: 試しに作るときはチェックを入れる
+4. 終わると、リポジトリの「Releases」に公開される。実行結果の「Summary」にもリンクが出る。
+
+注意:
+
+- 手動実行のワークフローは、**既定のブランチにワークフローのファイルがあるとき**だけ「Actions」タブに出る。
+- リポジトリは非公開なので、実行時間は GitHub の無料枠（非公開リポジトリ用）から引かれる。
+
 ## テスト
 
 ```bash

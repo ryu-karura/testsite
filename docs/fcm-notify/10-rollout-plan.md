@@ -11,7 +11,7 @@ fcm-notify を、今の MOCK（送信せず履歴に残すだけ）から、実�
 | 1 | Firebase プロジェクトの準備（鍵・設定値の取得） | [11-firebase-setup.md](11-firebase-setup.md) | 利用者（Firebase コンソール） |
 | 2 | 設定値の登録（Codespaces secrets / config.ini） | [12-secrets-config.md](12-secrets-config.md) | 利用者 |
 | 3 | Codespaces で実送信の検証（検証用トピック） | [13-verify-codespaces.md](13-verify-codespaces.md) | 利用者＋Claude |
-| 4 | 本番サーバーへの設置（さくらのレンタルサーバー） | [14-deploy-sakura.md](14-deploy-sakura.md) | 利用者（コントロールパネル・FTP）＋Claude（依存ライブラリの作成） |
+| 4 | 本番サーバーへの設置（さくらのレンタルサーバー） | [14-deploy-sakura.md](14-deploy-sakura.md) | 利用者（コントロールパネル・FTP）（GitHub Actions でリリースを作成） |
 | 5 | 本番切替と運用 | [15-operations.md](15-operations.md) | 利用者 |
 
 段階は順番に進める。各段階の「完了条件」をすべて満たしてから次へ進む。

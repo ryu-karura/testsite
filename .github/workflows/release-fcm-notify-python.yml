@@ -1,0 +1,81 @@
+# fcm-notify の Python 版を、依存ライブラリ込みの zip にして GitHub Release に公開する（手動実行）。
+# 実行: Actions タブ →「Release: fcm-notify Python」→「Run workflow」→ バージョンを入力。
+name: "Release: fcm-notify Python"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "バージョン（例: 1.0.0）。タグ fcm-notify-python-v<バージョン> を作る"
+        required: true
+        type: string
+      prerelease:
+        description: "プレリリースとして公開する"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-fcm-notify-python
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      TAG: fcm-notify-python-v${{ inputs.version }}
+      ASSET: fcm-notify-python-${{ inputs.version }}.zip
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: バージョンとタグを確認
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::バージョンは 1.0.0 や 1.0.0-rc.1 の形で入力してください: $VERSION"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::タグ $TAG は既にあります。別のバージョンを指定してください"
+            exit 1
+          fi
+
+      - name: 依存ライブラリ込みの一式を作る
+        run: bash fcm-notify/scripts/package.sh python
+
+      - name: 名前にバージョンを付け、チェックサムを作る
+        run: |
+          mkdir -p release
+          mv "fcm-notify/dist/fcm-notify-python.zip" "release/$ASSET"
+          (cd release && sha256sum "$ASSET" > "$ASSET.sha256")
+          unzip -l "release/$ASSET" | tail -1
+
+      - name: リリースノートを作る
+        run: |
+          cat > release/notes.md <<NOTES
+          fcm-notify Python 版（Apache CGI。さくらのレンタルサーバー等に設置）
+
+          - コミット: ${GITHUB_SHA}
+          - ブランチ: ${GITHUB_REF_NAME}
+
+          ## 中身（${ASSET}）
+
+          - \`fcm-notify-python/app/\`: アプリ本体。app/lib/（純 Python の依存ライブラリ。Python 3.8 以上）、画面（frontend/）、設定の見本（config.sample.ini）を含む。**公開フォルダの外**に置く
+          - \`fcm-notify-python/www/\`: 入口（index.cgi と .htaccess）。公開フォルダに置く
+
+          設置手順: docs/fcm-notify/14-deploy-sakura.md
+          NOTES
+
+      - name: GitHub Release に公開する
+        run: |
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          gh release create "$TAG" "release/$ASSET" "release/$ASSET.sha256" \
+            --target "$GITHUB_SHA" --title "fcm-notify Python $VERSION" --notes-file release/notes.md "${flags[@]}"
+          echo "公開: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
