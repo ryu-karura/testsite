@@ -37,10 +37,13 @@
 
 古い鍵を消すまでの間に新旧を入れ替える。
 
-1. Firebase コンソール → プロジェクトの設定 → サービス アカウント →「新しい秘密鍵を生成」。
+1. Firebase コンソール →「プロジェクトの設定」（Project settings）→「サービス アカウント」（Service accounts）タブ →「新しい秘密鍵の生成」（Generate new private key）→「キーを生成」（Generate key）。詳しくは [11-firebase-setup.md](11-firebase-setup.md) の 4。
 2. サーバーの `app/service-account.json` を新しい鍵で上書きし、`chmod 600` にする。
 3. 管理画面から配信し、届くことを確認する。
-4. Google Cloud コンソール → IAM と管理 → サービス アカウント → `firebase-adminsdk-...` →「鍵」タブで、古い鍵を削除する。
+4. 古い鍵を削除する。
+   1. https://console.cloud.google.com/iam-admin/serviceaccounts を開く（Google Cloud コンソールの「IAM と管理」（IAM & Admin）→「サービス アカウント」（Service Accounts））。画面上部で同じプロジェクトが選ばれていることを確認する。
+   2. 一覧から `firebase-adminsdk-xxxxx@...` のメールアドレスを押す。
+   3. 「鍵」（Keys）タブを開く。鍵の一覧に「作成日」（Key creation date）が出るので、古い方の行のごみ箱のアイコンを押し、「削除」（Delete）を押す。
 5. Codespaces secrets にも登録している場合は、そちらも更新する。
 
 ## 5. 障害時の対応
