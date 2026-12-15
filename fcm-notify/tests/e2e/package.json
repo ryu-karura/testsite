@@ -2,7 +2,5 @@
   "name": "fcm-notify-e2e",
   "private": true,
   "type": "module",
-  "dependencies": {
-    "playwright": "1.66.0"
-  }
+  "dependencies": { "playwright": "1.66.0" }
 }

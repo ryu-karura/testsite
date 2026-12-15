@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FCM 通知配信</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>FCM 通知配信</h1>
+    <p id="mock" hidden>FCM: MOCK（送信せず履歴のみ）</p>
+  </header>
+  <main>
+    <p class="notice" id="sync-error" role="alert" hidden></p>
+
+    <section>
+      <h2>通知を配信</h2>
+      <form id="form" class="inner" novalidate>
+        <div class="cols">
+          <div>
+            <fieldset class="panel">
+              <legend>1. 配信先の種類を1つ選ぶ</legend>
+              <p class="meta">選んだ種類を受け取っている端末すべてに届きます。英字は内部キーです。</p>
+              <div id="targets"></div>
+            </fieldset>
+            <fieldset class="panel">
+              <legend>2. 内容を入力する</legend>
+              <div class="field"><label class="label" for="title">通知タイトル</label>
+                <input type="text" id="title" maxlength="100" placeholder="例: メンテナンスのお知らせ"></div>
+              <div class="field"><label class="label" for="text">通知本文</label>
+                <textarea id="text" rows="4" placeholder="例: 明日 10:00〜11:00 は停止します"></textarea>
+                <p class="meta">タイトルか本文のどちらかは必須です。<span id="size"></span></p></div>
+            </fieldset>
+            <button class="main">内容を確認する</button>
+            <p id="result" role="status"></p>
+          </div>
+          <div class="panel">
+            <span class="label">届き方の見本</span>
+            <div class="phone"><span class="clock" aria-hidden="true">10:00</span><div class="bubble"><strong id="p-title"></strong><span id="p-text"></span></div></div>
+            <p class="meta">実際の見え方は端末によって違います。選んだ種類の名前は通知に出ません。</p>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2>登録端末数</h2>
+      <div class="inner">
+        <p class="numbers"><span>合計（重複なし） <b id="total">-</b> 台</span><span class="meta" id="synced"></span></p>
+        <ul id="counts"></ul>
+        <p class="meta">目安の数です。ブラウザの設定で通知を止めた端末などは、すぐには減りません。</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="top">
+        <h2>配信履歴</h2>
+        <div class="row"><label for="filter">種類で絞り込む</label><select id="filter"></select></div>
+      </div>
+      <div class="inner">
+        <ul id="history"></ul>
+        <button type="button" id="more" hidden>さらに表示</button>
+      </div>
+    </section>
+
+    <section class="small">
+      <h2>ログイン状態</h2>
+      <div class="inner">
+        <div class="row"><span id="session-info"></span><button type="button" id="logout">ログアウト</button></div>
+        <ul id="passkeys"></ul>
+        <div class="row">
+          <input type="text" id="passkey-name" aria-label="パスキーの名前" placeholder="パスキーの名前（例: 山田 ノートPC）" maxlength="50">
+          <button type="button" id="passkey-register">パスキーを登録</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="c-head">
+    <h2 id="c-head"></h2>
+    <p id="c-devices"></p>
+    <div class="bubble"><strong id="c-title"></strong><span id="c-text"></span></div>
+    <p>配信すると取り消せません。</p>
+    <div class="row"><button type="button" id="cancel">戻る</button><button type="button" class="main" id="send">配信する</button></div>
+  </dialog>
+
+  <dialog id="sync-failed" aria-labelledby="f-head">
+    <h2 id="f-head">最新の登録内容を取り込めませんでした</h2>
+    <p id="f-detail"></p>
+    <p id="f-effect"></p>
+    <div class="row">
+      <button type="button" id="f-stop">やめる</button>
+      <button type="button" id="f-force">このまま配信する</button>
+      <button type="button" class="main" id="f-retry">もう一度取り込む</button>
+    </div>
+  </dialog>
+
+  <script src="vendor/index.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

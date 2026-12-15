@@ -1,0 +1,5 @@
+[
+  { "id": "news", "name": "お知らせ", "description": "営業日や店舗からの連絡" },
+  { "id": "event_tokyo", "name": "東京のイベント", "description": "" },
+  { "id": "sale", "name": "セール", "description": "割引やキャンペーンの案内" }
+]

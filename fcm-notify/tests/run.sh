@@ -1,76 +1,68 @@
 #!/usr/bin/env bash
-# fcm-notify の E2E テスト。使い方: bash tests/run.sh python|php|java|java-tomcat
-# Docker のみ必要（Playwright は公式イメージ内で実行）。指定バックエンドの認証状態 volume は初期化される。
+# fcm-notify の自動テスト。使い方: bash tests/run.sh [admin|admin-tomcat]
+# Docker だけで動く。Firebase には接続せず、Firestore エミュレータと偽の FCM を使う。
+# 普段の起動（scripts/start.sh）とは別の名前・ポート・データで動かす
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-B=${1:?usage: tests/run.sh python|php|java|java-tomcat}
-PW_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble
-dc() { docker compose --profile "$B" --profile test "$@"; }
-# 入口: 利用者用 PUB と管理者用 ADM。Java の単独起動だけは管理者用が別プロセス（別ポート）
-PUB=http://localhost:8090
-if [ "$B" = java ]; then ADM=http://localhost:8091; SVC="java java-admin"; ASVC=java-admin
-else ADM=http://localhost:8090/admin; SVC=$B; ASVC=$B; fi
+RUN=${1:-admin}
+export APP_PORT=18090 ADMIN_PORT=18091 APP_ORIGIN=http://localhost:18091 APP_BIND=127.0.0.1
+export ADMIN_PASS= OTP_DELIVERY=log FCM_VAPID_KEY=test
+export FIREBASE_WEB_CONFIG='{"apiKey":"k","projectId":"demo-test","messagingSenderId":"1","appId":"1:1:web:1"}'
+FCM_SERVICE_ACCOUNT_JSON=$(docker run --rm node:22-alpine node -e '
+  const { privateKey } = require("crypto").generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  console.log(JSON.stringify({ type: "service_account", project_id: "demo-test", private_key_id: "test", private_key: privateKey, client_email: "t@demo-test.iam.gserviceaccount.com", client_id: "1", token_uri: "http://fake:9000/token" }))')
+export FCM_SERVICE_ACCOUNT_JSON
+dc() { docker compose --env-file /dev/null -p fcm-notify-test -f compose.yaml -f tests/compose.test.yaml --profile "$RUN" "$@"; }
 fails=0
-check() { if eval "$2"; then echo "PASS [$B] $1"; else echo "FAIL [$B] $1"; fails=$((fails + 1)); fi; }
-wait_up() { for _ in $(seq 1 90); do curl -sf -o /dev/null "$ADM/login.html" && curl -sf -o /dev/null "$PUB/" && return 0; sleep 2; done; echo "backend did not start"; dc logs $SVC | tail -30; exit 1; }
-logs() { docker compose --profile "$B" logs --no-log-prefix "$ASVC" 2>&1; }
+check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
+wait_http() { for _ in $(seq 1 90); do curl -s -o /dev/null "$1" && return 0; sleep 1; done; echo "起動しない: $1"; dc logs | tail -40; exit 1; }
+logs() { dc logs --no-log-prefix "$RUN" 2>&1; }
+log_pid=
+cleanup() { [ -z "$log_pid" ] || kill "$log_pid" 2>/dev/null || true; dc down -v >/dev/null 2>&1 || true; rm -f tests/e2e/.log tests/e2e/.state.json; }
+trap cleanup EXIT
+pw() { docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e PHASE="${2:-}" -v "$PWD/tests/e2e:/work" -w /work \
+  mcr.microsoft.com/playwright:v1.66.0-noble sh -c "[ -d node_modules ] || npm ci --silent --no-audit --no-fund; node $1.mjs" || fails=$((fails + 1)); }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
-mails() { curl -s http://localhost:8025/api/v1/messages | grep -o '"total":[0-9]*' | cut -d: -f2; }
 
-export SMTP_URL=smtp://mailpit:1025 ADMIN_EMAIL=owner@example.com MAIL_FROM='fcm-notify <noreply@example.com>' ADMIN_PASS=
-docker compose --profile python --profile php --profile java --profile java-tomcat --profile test down -v >/dev/null 2>&1 || true
-dc up -d mailpit >/dev/null 2>&1 && sleep 2
-dc up -d --build $SVC >/dev/null 2>&1
-wait_up
-sleep 2
-check "startup OTP mail sent (no passkeys)" '[ "$(mails)" -ge 1 ]'
+mkdir -p tests/e2e/shots
+dc down -v >/dev/null 2>&1 || true
+dc up -d --build --quiet-pull >/dev/null 2>&1 || { dc up -d --build; exit 1; }
+wait_http http://localhost:18080/; wait_http http://localhost:18091/login.html; wait_http http://localhost:18090/
+while true; do logs > tests/e2e/.log.tmp && mv tests/e2e/.log.tmp tests/e2e/.log; sleep 1; done & log_pid=$!
 
-# 利用者用の入口に管理画面の手がかりが無いこと、入口ごとに API が分かれていること
-check "public: / is the subscribe page" 'curl -s "$PUB/" | grep -q "通知の受信"'
-check "public: no admin wording" '! curl -s "$PUB/" | grep -q -e 管理 -e login -e admin'
-for p in /login.html /login.js /index.html /app.js /vendor/index.umd.min.js /auth/info /api/status /api/history; do
-  check "public: $p -> 404" '[ "$(code "$PUB$p")" = 404 ]'
-done
-check "public: POST /api/notify -> 404" '[ "$(code -X POST "$PUB/api/notify")" = 404 ]'
-check "public: POST /auth/otp/send -> 404" '[ "$(code -X POST "$PUB/auth/otp/send")" = 404 ]'
-check "admin: no subscribe page" '[ "$(code "$ADM/subscribe.html")" != 200 ]'
-for p in /config.js /firebase-messaging-sw.js; do
-  check "admin: $p -> 404" '[ "$(code "$ADM$p")" = 404 ]'
-done
-check "admin: POST /api/subscribe -> 404" '[ "$(code -X POST "$ADM/api/subscribe")" = 404 ]'
-check "admin: login page open" '[ "$(code "$ADM/login.html")" = 200 ]'
+echo "== ルール"; pw rules
+echo "== 受信ページ"; pw site
+echo "== 管理サーバー"; pw admin 1
+check "秘密の値をログに出さない" '! logs | grep -q -e "PRIVATE KEY" -e "Bearer"'
+# 今日のバックアップを作り直させてから、データを消し、手順書のとおりに zip から戻す
+vol() { docker run --rm -v fcm-notify-test_admin-data:/data alpine sh -c "$1"; }
+vol 'rm -rf /data/backup'
+dc restart "$RUN" >/dev/null 2>&1; wait_http http://localhost:18091/login.html
+for _ in $(seq 1 100); do vol 'ls /data/backup/*.zip' >/dev/null 2>&1 && break; sleep 1; done
+dc stop "$RUN" >/dev/null 2>&1
+check "バックアップから戻す" "vol 'cd /data && o=\$(stat -c %u:%g auth-state.json) && rm -f fcm-notify.mv.db auth-state.json && unzip -q backup/*.zip && chown \$o fcm-notify.mv.db auth-state.json'"
+dc start "$RUN" >/dev/null 2>&1; wait_http http://localhost:18091/login.html
+echo "== 再起動と復元の後"; pw admin 2
 
-run_pw() { docker run --rm --network host -e BACKEND="$B" -e BASE_URL="$ADM" -e PHASE="$1" -v "$PWD/tests/e2e:/work" -w /work "$PW_IMAGE" \
-  sh -c 'npm ci --silent --no-audit --no-fund >/dev/null 2>&1 && node e2e.mjs'; }
-run_pw 1 || fails=$((fails + 1))
+echo "== 設定"
+ADMIN_PASS=himitsu dc up -d --force-recreate "$RUN" >/dev/null 2>&1; wait_http http://localhost:18091/login.html
+post() { code -H 'Content-Type: application/json' -d "$2" "http://localhost:18091/$1"; }
+check "パスワード: 違えば拒否" '[ "$(post auth/password "{\"password\":\"x\"}")" = 401 ]'
+check "パスワード: 正しければログイン" '[ "$(post auth/password "{\"password\":\"himitsu\"}")" = 200 ]'
+check "パスワード: ワンタイムパスワードは使えない" '[ "$(post auth/otp/issue "{}")" != 200 ]'
+bad() { # 名前 項目=値 期待するエラー
+  local out; out=$(dc run --rm -T -e "$2" -e DATA_DIR=/tmp/d "$RUN" 2>&1 & p=$!; sleep 12; docker ps -q --filter name=fcm-notify-test-"$RUN"-run | xargs -r docker kill >/dev/null; wait $p || true)
+  check "設定の誤りを知らせる: $1" "grep -q '設定 $3 に誤りがあります' <<<\"\$out\""
+}
+bad OTP_DELIVERY OTP_DELIVERY=mail OTP_DELIVERY
+bad SYNC_MINUTES SYNC_MINUTES=abc SYNC_MINUTES
+bad TOPICS_FILE TOPICS_FILE=/nai TOPICS_FILE
+bad サービスアカウント鍵 'FCM_SERVICE_ACCOUNT_JSON={"type":"x"}' FCM_SERVICE_ACCOUNT_JSON
+FCM_SERVICE_ACCOUNT_JSON= ADMIN_PASS=himitsu dc up -d --force-recreate "$RUN" >/dev/null 2>&1; wait_http http://localhost:18091/login.html
+jar=$(mktemp); curl -s -o /dev/null -c "$jar" -H 'Content-Type: application/json' -d '{"password":"himitsu"}' http://localhost:18091/auth/password
+check "MOCK: 配信は履歴だけ" 'curl -s -b "$jar" -H "Content-Type: application/json" -d "{\"topic\":\"news\",\"title\":\"t\"}" http://localhost:18091/api/notify | grep -q MOCK'
+rm -f "$jar"
 
-before=$(mails)
-dc up -d --force-recreate $SVC >/dev/null 2>&1
-wait_up
-sleep 2
-check "no startup OTP mail when a passkey exists" '[ "$(mails)" = "$before" ]'
-run_pw 2 || fails=$((fails + 1))
-
-# SMTP_URL が不正でもパスワードをログに出さない
-SMTP_URL='smtps://someone@gmail.com:leakcheck-secret' dc up -d --force-recreate $SVC >/dev/null 2>&1
-wait_up
-sleep 2
-check "invalid SMTP_URL reported" 'logs | grep -q "SMTP_URL の形式が不正"'
-check "SMTP password never logged" '! logs | grep -q leakcheck-secret'
-check "OTP falls back to log" 'logs | grep -q "OTP をログ"'
-
-# Basic 認証モード
-ADMIN_PASS=t dc up -d --force-recreate $SVC >/dev/null 2>&1
-wait_up
-check "basic: no auth -> 401" '[ "$(code "$ADM/")" = 401 ]'
-check "basic: wrong pass -> 401" '[ "$(code -u admin:x "$ADM/api/status")" = 401 ]'
-check "basic: ok -> 200" '[ "$(code -u admin:t "$ADM/api/status")" = 200 ]'
-check "basic: notify works" '[ "$(code -u admin:t -H "Content-Type: application/json" -d "{\"title\":\"t\"}" "$ADM/api/notify")" = 200 ]'
-check "basic: status reports backend" 'curl -s -u admin:t "$ADM/api/status" | grep -q "\"backend\": *\"${B%-tomcat}\""'
-check "basic: public entry asks no password" '[ "$(code "$PUB/")" = 200 ]'
-check "basic: public entry hides status" '[ "$(code -u admin:t "$PUB/api/status")" = 404 ]'
-
-dc down >/dev/null 2>&1
-echo "== $B: $([ $fails = 0 ] && echo ALL PASS || echo "$fails FAILED")"
-exit $fails
+echo "== $RUN: $([ $fails = 0 ] && echo すべて成功 || echo "$fails 件失敗")"
+exit "$fails"

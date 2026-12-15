@@ -9,7 +9,7 @@
 | ストレージ検証 | [`storage-test/`](storage-test/) | RustFS（S3互換）を Docker で起動し、S3(HTTPS) / FTP / FTPS / SFTP で操作を検証。Java テストアプリは別コンテナ。 | [docs/storage/](docs/storage/) |
 | FCM WebPush 検証 | [`fcm-test/`](fcm-test/) | 利用者向け WebPush 購読サイト（**静的のみ**。Firebase 匿名認証 + Firestore。複数チャネルの登録・解除・購読状態表示）と、Digest 認証付き管理サイト（`/admin`）。 | [docs/fcm/](docs/fcm/) |
 | S3 共有リンク通知 | [`s3-share-notify/`](s3-share-notify/) | 管理画面からファイルを RustFS に置き、期限付き署名 URL を FCM トピックへ配信。FCM 未設定なら MOCK。Codespaces（`.devcontainer/s3-share-notify/`）で Docker 自動起動・ポート外部公開（管理画面はメールのワンタイムパスワード＋パスキー認証）。 | [README](s3-share-notify/README.md)・[構成図](docs/s3-share-notify/00-architecture.html) |
-| FCM 通知（3 言語バックエンド） | [`fcm-notify/`](fcm-notify/) | 管理画面からタイトル・本文を FCM トピックへ配信（RustFS なし）。バックエンドは PHP / Python（Apache CGI。さくら等のレンタルサーバーに設置可）と Java（Spring Boot 2.7、Java 17 / Tomcat 9。単独起動・WAR 配置の両対応）で、フロントエンドは共通。Codespaces（`.devcontainer/fcm-notify/`）で Docker 自動起動。 | [README](fcm-notify/README.md)・[共通仕様](docs/fcm-notify/01-api.md) |
+| FCM 通知配信 | [`fcm-notify/`](fcm-notify/) | 利用者が受信ページ（**静的のみ**）で通知の種類を選び、管理者が管理画面から種類ごとに配信。登録内容は Firestore に保存し、管理サーバー（Java 17。単独起動と Tomcat 9）は外部から接続できない場所に置ける。Codespaces（`.devcontainer/fcm-notify/`）で Docker 自動起動。 | [README](fcm-notify/README.md)・[要求仕様書](docs/fcm-notify/requirements.md) |
 
 ## 設計書一覧
 
@@ -28,15 +28,10 @@
   - [04 利用者向け購読サイトの画面仕様（文言・状態）](docs/fcm/04-subscribe-screen-user.md)
 - S3 共有リンク通知
   - [00 構成図（HTML）](docs/s3-share-notify/00-architecture.html)
-- FCM 通知（3 言語バックエンド）
-  - [01 バックエンド共通仕様](docs/fcm-notify/01-api.md)
-  - [02 受信ページの画面仕様（利用者向け）](docs/fcm-notify/02-subscribe-screen.md)
-  - [10 MOCK から本番運用までの計画](docs/fcm-notify/10-rollout-plan.md)
-  - [11 Firebase プロジェクトの準備](docs/fcm-notify/11-firebase-setup.md)
-  - [12 設定値の登録](docs/fcm-notify/12-secrets-config.md)
-  - [13 Codespaces で実送信を検証する](docs/fcm-notify/13-verify-codespaces.md)
-  - [14 本番サーバーへの設置（さくら）](docs/fcm-notify/14-deploy-sakura.md)
-  - [15 本番切替と運用](docs/fcm-notify/15-operations.md)
+- FCM 通知配信
+  - [要求仕様書](docs/fcm-notify/requirements.md)・[調査資料](docs/fcm-notify/requirements-research.md)
+  - [設計書](docs/fcm-notify/design.md)
+  - [導入と運用の手順書](docs/fcm-notify/setup.md)
 
 ## 状態（2026-12-10）
 

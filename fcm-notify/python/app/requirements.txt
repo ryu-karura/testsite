@@ -1,5 +1,0 @@
-# 純 Python のパッケージだけ（レンタルサーバーでコンパイル不要）。app/lib に入れる:
-#   pip install --target lib -r requirements.txt
-ecdsa==0.19.2
-rsa==4.9.1
-pyasn1==0.6.5

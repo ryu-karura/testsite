@@ -13,38 +13,26 @@
   ],
   "portsAttributes": {
     "8090": {
-      "label": "fcm-notify 受信ページ /・管理画面 /admin/（起動時に Public 化）",
+      "label": "fcm-notify 受信ページ（起動時に Public 化）",
       "onAutoForward": "openBrowser"
     },
     "8091": {
-      "label": "fcm-notify 管理画面（BACKEND=java のときだけ）",
-      "onAutoForward": "silent"
+      "label": "fcm-notify 管理画面（Private のまま）",
+      "onAutoForward": "notify"
     }
   },
   "secrets": {
-    "SMTP_URL": {
-      "description": "推奨。管理画面のワンタイムパスワードをメール送信する SMTP（例: smtps://user%40gmail.com:アプリパスワード@smtp.gmail.com:465）。未設定ならコンテナログに出力。"
-    },
-    "MAIL_FROM": {
-      "description": "任意。送信元アドレス（例: fcm-notify <you@gmail.com>）。"
-    },
-    "ADMIN_EMAIL": {
-      "description": "任意。ワンタイムパスワードの宛先。未設定なら GitHub プロフィールの公開メールアドレス。"
-    },
-    "ADMIN_PASS": {
-      "description": "任意。設定すると Basic 認証（ユーザー admin）になり、ワンタイムパスワード/パスキーは使わない。"
-    },
     "FCM_SERVICE_ACCOUNT_JSON": {
-      "description": "任意。Firebase サービスアカウント鍵 JSON（1 行）。未設定なら MOCK モード。"
+      "description": "任意。サービスアカウント鍵の JSON（1 行）。未設定なら MOCK（配信は履歴に残すだけ）。"
     },
     "FIREBASE_WEB_CONFIG": {
-      "description": "任意。Firebase Web アプリ設定 JSON（1 行）。受信ページ用。"
+      "description": "任意。Web アプリ設定の JSON（1 行）。未設定なら受信ページは「受け付け停止中」。"
     },
     "FCM_VAPID_KEY": {
-      "description": "任意。Web Push 証明書の公開鍵（VAPID）。受信ページ用。"
+      "description": "任意。VAPID 鍵。"
     },
-    "BACKEND": {
-      "description": "任意。起動するバックエンド: python（既定）| php | java | java-tomcat。"
+    "ADMIN_PASS": {
+      "description": "任意。最初のログインに使うパスワード。未設定ならワンタイムパスワードをログに出す。"
     }
   }
 }

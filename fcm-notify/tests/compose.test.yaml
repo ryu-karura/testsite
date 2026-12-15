@@ -1,0 +1,21 @@
+# tests/run.sh が使う追加の設定
+services:
+  site:
+    volumes: ["./tests/topics.json:/site/topics.json:ro"]
+  admin: &admin
+    environment:
+      FCM_URL: http://fake:9000
+      FIRESTORE_URL: http://firestore:8080
+    volumes: ["./tests/topics.json:/config/topics.json:ro"]
+  admin-tomcat: *admin
+  fake:
+    image: node:22-alpine
+    command: node /fake/server.mjs
+    volumes: ["./tests/fake:/fake:ro"]
+    ports: ["127.0.0.1:18099:9000"]
+  firestore:
+    build: { context: ./tests, dockerfile: Dockerfile.firestore }
+    image: fcm-notify-test-firestore:local
+    volumes: ["./firebase:/fb-src:ro"]
+    command: sh -c "cp /fb-src/firebase.json /fb-src/firestore.rules /fb/ && exec firebase emulators:start --only firestore --project demo-test"
+    ports: ["127.0.0.1:18080:8080"]

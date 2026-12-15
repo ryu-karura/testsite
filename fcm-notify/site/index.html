@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11586b">
+  <title>お知らせ通知</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1 id="site-name">お知らせ通知</h1>
+    <p id="desc"></p>
+    <p>選んだ種類の通知だけが、この端末に届きます。名前やメールアドレスの入力はいりません。いつでも止められます。</p>
+  </header>
+  <main>
+    <div id="message" class="box" role="status" hidden></div>
+
+    <div id="form" hidden>
+      <h2>受け取る通知を選ぶ</h2>
+      <div class="bulk">
+        <button type="button" id="all">すべてオン</button>
+        <button type="button" id="none">すべてオフ</button>
+      </div>
+      <ul id="topics"></ul>
+      <div class="action">
+        <button type="button" class="main" id="save"></button>
+        <p class="note" id="hint"></p>
+      </div>
+    </div>
+
+    <div class="help">
+      <details>
+        <summary>通知を止めたいとき</summary>
+        <p>止めたい種類のスイッチをオフにして「変更を保存」を押してください。すべてオフにすると、通知は届かなくなります。止めた後も、このページからもう一度受け取れます。</p>
+      </details>
+      <details>
+        <summary>うまくいかないとき</summary>
+        <p>通知が届かない: 端末の「おやすみモード」や省電力の設定で、通知が止まっていることがあります。端末の通知の設定で、ブラウザ（iPhone・iPad は追加したアイコンの名前）の通知がオンになっているか確かめてください。</p>
+        <p>機種を変えた、別のブラウザでも受け取りたい: 通知の設定は端末やブラウザごとです。新しい端末でも、このページを開いて選んでください。</p>
+        <p>ブラウザの履歴やデータを消した: このページを開いて、もう一度選んでください。</p>
+      </details>
+    </div>
+    <p class="note" id="contact" hidden></p>
+    <noscript><div class="box ng">このページを使うには、ブラウザの JavaScript を有効にしてください。</div></noscript>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

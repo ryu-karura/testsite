@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// registrations/{端末の番号}: 端末 1 台の登録内容。
+// 番号は受信ページが作る推測できない 43 文字で、知っている端末だけが自分の登録内容を読み書きできる。
+// 一覧の取り出しと、ほかの場所の読み書きはすべて拒否する。
+// 管理サーバーはサービスアカウント鍵で接続するため、このルールの対象にならない。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /registrations/{id} {
+      allow get: if validId(id);
+      allow create, update: if validId(id) && valid(request.resource.data);
+      allow list, delete: if false;
+    }
+
+    function validId(id) {
+      return id.matches('^[A-Za-z0-9_-]{43}$');
+    }
+
+    // topics が空のときは「停止」を表す
+    function valid(d) {
+      return d.keys().hasOnly(['token', 'topics', 'updatedAt'])
+        && d.keys().hasAll(['token', 'topics', 'updatedAt'])
+        && d.token is string && d.token.size() > 0 && d.token.size() <= 4096
+        && d.topics is list && d.topics.size() <= 100
+        && (d.topics.size() == 0 || d.topics.join(',').matches('^[A-Za-z0-9_.~%-]{1,100}(,[A-Za-z0-9_.~%-]{1,100})*$'))
+        && d.updatedAt == request.time;
+    }
+  }
+}

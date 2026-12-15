@@ -1,0 +1,88 @@
+# fcm-notify（受信ページと管理サーバー）を GitHub Release に公開する（手動実行）。
+# 実行: Actions タブ →「Release: fcm-notify」→「Run workflow」→ バージョンを入力。
+name: "Release: fcm-notify"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "バージョン（例: 2.0.0）。タグ fcm-notify-v<バージョン> を作る"
+        required: true
+        type: string
+      prerelease:
+        description: "プレリリースとして公開する"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-fcm-notify
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      TAG: fcm-notify-v${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: バージョンとタグを確認
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::バージョンは 2.0.0 や 2.0.0-rc.1 の形で入力してください: $VERSION"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::タグ $TAG は既にあります。別のバージョンを指定してください"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: fcm-notify/admin/pom.xml
+
+      - name: 管理サーバーの WAR を作る
+        run: mvn -B -ntp -f fcm-notify/admin/pom.xml package -DskipTests
+
+      - name: 配布物をそろえる
+        run: |
+          mkdir -p release
+          cp fcm-notify/admin/target/fcm-notify-admin.war "release/fcm-notify-admin-$VERSION.war"
+          cp fcm-notify/admin/config.sample.ini fcm-notify/firebase/firestore.rules release/
+          (cd fcm-notify/site && zip -qr "../../release/fcm-notify-site-$VERSION.zip" .)
+          (cd release && sha256sum -- * > SHA256SUMS)
+
+      - name: リリースノートを作る
+        run: |
+          cat > notes.md <<NOTES
+          - コミット: ${GITHUB_SHA}
+          - ブランチ: ${GITHUB_REF_NAME}
+
+          | ファイル | 内容 |
+          |---|---|
+          | fcm-notify-site-${VERSION}.zip | 受信ページ（静的ファイル） |
+          | fcm-notify-admin-${VERSION}.war | 管理サーバー（Java 17。単独起動と Tomcat 9） |
+          | config.sample.ini | 管理サーバーの設定の見本 |
+          | firestore.rules | Firestore のセキュリティルール |
+
+          導入の手順: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/fcm-notify/setup.md
+          NOTES
+
+      - name: GitHub Release に公開する
+        run: |
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          gh release create "$TAG" release/* \
+            --target "$GITHUB_SHA" --title "fcm-notify $VERSION" --notes-file notes.md "${flags[@]}"
+          echo "公開: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"

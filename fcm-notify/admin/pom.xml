@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <!-- Tomcat 9（javax.servlet）で動く最後の系列。3.x 以降は Tomcat 10 以上が必要 -->
+    <version>2.7.18</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>fcmnotify</groupId>
+  <artifactId>fcm-notify-admin</artifactId>
+  <version>2.0.0</version>
+  <!-- 実行可能 WAR: java -jar でも、Tomcat 9 に配置しても動く -->
+  <packaging>war</packaging>
+
+  <properties>
+    <java.version>17</java.version>
+    <!-- Yubico webauthn が要求する Jackson 2.18 に上げる（Spring Boot 2.7 の既定は 2.13） -->
+    <jackson-bom.version>2.18.5</jackson-bom.version>
+    <tomcat.version>9.0.125</tomcat.version>
+    <spring-framework.version>5.3.39</spring-framework.version>
+    <h2.version>2.3.232</h2.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- 組み込み Tomcat は java -jar のときだけ使う -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-tomcat</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 登録内容と配信履歴は H2 のファイルに保存する（別のデータベースサーバーは不要） -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yubico</groupId>
+      <artifactId>webauthn-server-core</artifactId>
+      <version>2.10.1</version>
+    </dependency>
+    <!-- サービスアカウント鍵での認証だけに使う。FCM と Firestore は REST で呼ぶ -->
+    <dependency>
+      <groupId>com.google.auth</groupId>
+      <artifactId>google-auth-library-oauth2-http</artifactId>
+      <version>1.57.0</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>fcm-notify-admin</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

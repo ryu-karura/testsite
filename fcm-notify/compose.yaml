@@ -1,89 +1,57 @@
 name: fcm-notify
 
-# バックエンドは 1 つだけ起動する: docker compose --profile python|php|java|java-tomcat up -d --build
-# （scripts/start.sh は .env の BACKEND で選ぶ）
-# 入口は 2 つ: 利用者用（受信ページ）http://localhost:8090/ と 管理者用（管理画面）http://localhost:8090/admin/
-# （java の単独起動だけは管理者用を別プロセスで起動する: http://localhost:8091/）
+# 受信ページ（利用者用、静的ファイルだけ）: http://localhost:8090/
+# 管理サーバー（管理者用）:                http://localhost:8091/
+# 起動は bash scripts/start.sh。設定は .env（見本は .env.example）
 
-x-backend: &backend
-  environment: &backend-env
+x-admin: &admin
+  environment:
     PORT: "8080"
     DATA_DIR: /data
-    APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8090}
-    # 管理画面の認証。ADMIN_PASS あり: Basic 認証 / 空: メールのワンタイムパスワード + パスキー
-    ADMIN_USER: ${ADMIN_USER:-admin}
+    TOPICS_FILE: /config/topics.json
+    APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8091}
     ADMIN_PASS: ${ADMIN_PASS:-}
-    SMTP_URL: ${SMTP_URL:-}
-    MAIL_FROM: ${MAIL_FROM:-}
-    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
-    OWNER_EMAIL: ${OWNER_EMAIL:-}
-    GITHUB_USER: ${GITHUB_USER:-}
-    FCM_TOPIC: ${FCM_TOPIC:-notify}
-    # 未設定なら MOCK モード（送信せず履歴にだけ記録）
+    OTP_DELIVERY: ${OTP_DELIVERY:-log}
+    OTP_MINUTES: ${OTP_MINUTES:-15}
+    ADMIN_MAX: ${ADMIN_MAX:-0}
+    HISTORY_DAYS: ${HISTORY_DAYS:-365}
+    SYNC_MINUTES: ${SYNC_MINUTES:-1}
+    BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    # 未設定なら MOCK（Firebase に接続せず、配信は履歴に残すだけ）
     FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
-    FIREBASE_WEB_CONFIG: ${FIREBASE_WEB_CONFIG:-}
-    FCM_VAPID_KEY: ${FCM_VAPID_KEY:-}
   ports:
-    - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8090}:8080"
+    - "127.0.0.1:${ADMIN_PORT:-8091}:8080"
   restart: unless-stopped
 
 services:
-  python:
-    <<: *backend
-    profiles: [python]
-    build: { context: ., dockerfile: python/Dockerfile }
-    image: fcm-notify-python:local
-    volumes: [python-data:/data]
-
-  php:
-    <<: *backend
-    profiles: [php]
-    build: { context: ., dockerfile: php/Dockerfile }
-    image: fcm-notify-php:local
-    volumes: [php-data:/data]
-
-  java:
-    <<: *backend
-    profiles: [java]
-    build: { context: ., dockerfile: java/Dockerfile, target: standalone }
-    image: fcm-notify-java:local
+  site:
+    image: nginx:1.28-alpine
     environment:
-      <<: *backend-env
-      APP_MODE: public
-    volumes: [java-data:/data]
-
-  # 単独起動の Java は 1 プロセス 1 入口のため、管理者用を別に起動する
-  java-admin:
-    <<: *backend
-    profiles: [java]
-    image: fcm-notify-java:local
-    pull_policy: never  # java サービスがビルドしたイメージを使う
-    depends_on: [java]
-    environment:
-      <<: *backend-env
-      APP_MODE: admin
-      APP_ORIGIN: ${ADMIN_ORIGIN:-http://localhost:8091}
+      # 設定すると site/config.js の値より優先する
+      FIREBASE_WEB_CONFIG: ${FIREBASE_WEB_CONFIG:-}
+      FCM_VAPID_KEY: ${FCM_VAPID_KEY:-}
+    volumes:
+      - ./site:/site:ro
+      - ./docker/site.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/site-config.sh:/docker-entrypoint.d/40-site-config.sh:ro
     ports:
-      - "${APP_BIND:-127.0.0.1}:${ADMIN_PORT:-8091}:8080"
-    volumes: [java-data:/data]
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8090}:8080"
+    restart: unless-stopped
 
-  # 同じ WAR を Tomcat に配置して動かす版
-  java-tomcat:
-    <<: *backend
-    profiles: [java-tomcat]
-    build: { context: ., dockerfile: java/Dockerfile, target: tomcat }
-    image: fcm-notify-java-tomcat:local
-    volumes: [java-tomcat-data:/data]
+  admin:
+    <<: *admin
+    profiles: [admin]
+    build: { context: ./admin, target: standalone }
+    image: fcm-notify-admin:local
+    volumes: [admin-data:/data, "./site/topics.json:/config/topics.json:ro"]
 
-  # E2E テスト用 SMTP（tests/run.sh が使用）
-  mailpit:
-    profiles: [test]
-    image: axllent/mailpit:v1.29
-    ports: ["127.0.0.1:8025:8025"]
+  # 同じ WAR を Tomcat 9 に配置して動かす版（admin とはどちらか一方だけ）
+  admin-tomcat:
+    <<: *admin
+    profiles: [admin-tomcat]
+    build: { context: ./admin, target: tomcat }
+    image: fcm-notify-admin-tomcat:local
+    volumes: [admin-data:/data, "./site/topics.json:/config/topics.json:ro"]
 
-# パスキーの公開鍵形式がライブラリごとに違うため、認証状態はバックエンドごとに分ける
 volumes:
-  python-data:
-  php-data:
-  java-data:
-  java-tomcat-data:
+  admin-data:
