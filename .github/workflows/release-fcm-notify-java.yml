@@ -49,7 +49,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
           cache: maven
           cache-dependency-path: fcm-notify/java/pom.xml
 
@@ -66,7 +66,7 @@ jobs:
       - name: リリースノートを作る
         run: |
           cat > release/notes.md <<NOTES
-          fcm-notify Java 版（Spring Boot 実行可能 WAR。Java 21）
+          fcm-notify Java 版（Spring Boot 2.7 実行可能 WAR。Java 17 以上、Tomcat 9）
 
           - コミット: ${GITHUB_SHA}
           - ブランチ: ${GITHUB_REF_NAME}
@@ -74,7 +74,7 @@ jobs:
           ## 使い方（${ASSET}）
 
           - 単独で起動: \`java -jar ${ASSET}\`（ポートは環境変数 PORT、既定 8080）
-          - Tomcat 11 に配置: \`webapps/ROOT.war\`（ルート）または \`webapps/notify.war\`（/notify/）に名前を変えて置く
+          - Tomcat 9 に配置: \`webapps/ROOT.war\`（ルート）または \`webapps/notify.war\`（/notify/）に名前を変えて置く
           - 設定は環境変数、または config.sample.ini を元にした config.ini を環境変数 FCM_NOTIFY_CONFIG で指定
 
           詳しくは fcm-notify/README.md の「Java（Spring Boot）」

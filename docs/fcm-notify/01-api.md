@@ -8,7 +8,7 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 |---|---|---|
 | PHP | Apache の CGI（php-cgi）。入口 `www/index.php` と `.htaccess` | OTP・チャレンジ・履歴は `DATA_DIR/runtime/*.json`（ファイルロック） |
 | Python | Apache の CGI（`wsgiref.handlers.CGIHandler`）。入口 `www/index.cgi` と `.htaccess`。標準ライブラリ＋純 Python の依存のみ、Python 3.8 以上 | 同上 |
-| Java | Spring Boot の実行可能 WAR。`java -jar` 単独起動、または Tomcat などに WAR 配置 | メモリ（再起動で失効） |
+| Java | Spring Boot 2.7 の実行可能 WAR（Java 17 以上、Tomcat 9）。`java -jar` 単独起動、または Tomcat などに WAR 配置 | メモリ（再起動で失効） |
 
 - PHP / Python はレンタルサーバー（さくら等）に置けるよう、アプリ本体 `app/` を公開ディレクトリの外に、入口 `www/` の中身だけを公開ディレクトリに置く。
 - サブディレクトリに置いてもよい（例: `https://example.com/notify/`）。設置パスは CGI の `SCRIPT_NAME`（Java はコンテキストパス）から求め、リダイレクト先と Cookie の `Path` に使う。

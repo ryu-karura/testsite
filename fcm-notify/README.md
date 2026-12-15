@@ -5,7 +5,7 @@
 MOCK から本番運用までの手順は [docs/fcm-notify/10-rollout-plan.md](../docs/fcm-notify/10-rollout-plan.md) から順に進める。
 
 - **PHP / Python**: Apache の CGI として動く。さくらのレンタルサーバーなど、CGI と `.htaccess` が使える共用サーバーに置ける。
-- **Java**: Spring Boot の実行可能 WAR。`java -jar` で単独起動しても、Tomcat などに WAR として配置してもよい。
+- **Java**: Spring Boot 2.7 の実行可能 WAR（Java 17 以上、Tomcat 9）。`java -jar` で単独起動しても、Tomcat などに WAR として配置してもよい。
 - FCM のサービスアカウント鍵が未設定なら MOCK（実際には送らず履歴にだけ残す）。
 - 管理画面の認証は 2 通り。`ADMIN_PASS` を設定すると Basic 認証、空ならメールのワンタイムパスワード（15 分）でログインし、パスキーを登録すると以降はパスキーで永続ログイン。
 
@@ -90,17 +90,20 @@ Docker と違い「起動時」が無いため、ログイン画面の **ワン�
 
 ## Java（Spring Boot）
 
+前提: **Java 17 以上、Tomcat 9**（Servlet 4.0 / `javax.servlet`）。Tomcat 9 で動かすため Spring Boot は 2.7 系（`javax` を使う最後の版）を使う。Tomcat 10 以降（`jakarta.servlet`）には配置できない。
+
 ```bash
 cd fcm-notify/java
 mvn package                          # → target/fcm-notify.war
 DATA_DIR=./data APP_ORIGIN=http://localhost:8080 java -jar target/fcm-notify.war
 ```
 
-- WAR 配置: `target/fcm-notify.war` を Tomcat 11（Jakarta EE 11、Java 21 以上）の `webapps/` に置く。
+- WAR 配置: `target/fcm-notify.war` を Tomcat 9（Java 17 以上で起動したもの）の `webapps/` に置く。
   - `ROOT.war` にするとルート、`notify.war` にすると `/notify/` で動く。
   - 設定は Tomcat の環境変数・`-D` システムプロパティ、または `FCM_NOTIFY_CONFIG` で指定した `config.ini`。
   - `DATA_DIR` は書き込める絶対パスにする（既定の `data` は Tomcat の作業ディレクトリからの相対パス）。
 - Docker では `java`（単独起動）と `java-tomcat`（Tomcat に配置）の 2 つの profile がある。
+- Spring Boot 2.7 はオープンソース版のサポートが 2023 年 11 月に終了している。組み込み Tomcat（9.0.125）と Spring Framework（5.3.39）は `pom.xml` で新しい版に上げてあるが、Spring Boot 本体の修正は今後出ない。
 - OTP・チャレンジ・配信履歴はメモリに持つため、複数台に分散させる構成には向かない。
 
 ## リリース（GitHub Actions）
