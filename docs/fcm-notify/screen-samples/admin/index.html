@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理画面の画面サンプル</title>
+<meta name="claude:search" content="通知の種類を1つ選んで配信する管理画面の画面サンプル。入力、届き方の見本、配信前の確認、種類で絞り込める配信履歴を試せる。実際の配信は行わない。">
+<style>
+:root { color-scheme: light; --ink: #1b2b30; --sub: #50636a; --line: #d9e3e5; --soft: #e8eff1; --edge: #74888f; --main: #11586b; --main-dark: #0b4353; --main-soft: #dcedf1; --ok: #14573a; --ok-bg: #e1f3e9; --ng: #9c2a1c; --ng-bg: #fdece8; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; font: 16px/1.65 "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif; color: var(--ink); background: #f3f7f8; }
+[hidden] { display: none !important; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--soft); font-weight: 600; cursor: pointer; }
+button:hover { background: #dae5e8; }
+button.main { background: var(--main); color: #fff; }
+button.main:hover { background: var(--main-dark); }
+button:disabled, button.main:disabled { background: #dae5e8; color: var(--sub); cursor: default; }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+.sample { background: var(--ink); color: #fff; padding: 8px 20px; font-size: 14px; }
+
+header { max-width: 1200px; margin: 0 auto; padding: 20px 24px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+header h1 { margin: 0; font-size: 20px; }
+header p { margin: 0; font-size: 14px; font-weight: 600; background: #fff1cf; color: #6b4700; border-radius: 999px; padding: 4px 14px; }
+main { max-width: 1200px; margin: 0 auto; padding: 8px 24px 48px; }
+section { margin-bottom: 20px; padding: 28px; background: #fff; border-radius: 20px; }
+h2 { font-size: 30px; line-height: 1.3; margin: 0 0 20px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 48px; align-items: start; }
+fieldset { border: 0; margin: 0 0 28px; padding: 0; }
+legend, .label { display: block; padding: 0; margin-bottom: 8px; font-weight: 700; }
+.meta { font-size: 14px; color: var(--sub); margin: 6px 0; }
+#targets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#targets label { position: relative; display: flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 999px; background: var(--soft); font-weight: 600; cursor: pointer; }
+#targets label:hover { background: #dae5e8; }
+#targets label:has(:checked) { background: var(--main); color: #fff; }
+#targets label:has(:checked)::before { content: "✓" / ""; margin-right: 6px; }
+#targets label:has(:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; }
+#targets input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.field { margin-bottom: 20px; }
+input[type=text], textarea { display: block; width: 100%; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; }
+textarea { resize: vertical; }
+::placeholder { color: var(--sub); opacity: 1; }
+select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; }
+#form button.main { min-height: 52px; padding-inline: 32px; }
+#result { min-height: 26px; font-weight: 600; }
+#result.ng { color: var(--ng); }
+#result.ng::before { content: "! " / ""; }
+.bad { border: 2px solid var(--ng) !important; background: var(--ng-bg) !important; }
+#result.ok { color: var(--ok); }
+#result.ok::before { content: "✓ " / ""; }
+.phone { background: linear-gradient(170deg, #11586b, #2f7d83); border-radius: 24px; padding: 28px 20px 72px; }
+.phone .clock { display: block; color: #fff; text-align: center; font-size: 52px; font-weight: 300; line-height: 1.1; margin-bottom: 28px; }
+.bubble { background: #fff; border-radius: 16px; padding: 14px 16px; overflow-wrap: anywhere; }
+.bubble strong { display: block; }
+.bubble span { display: block; white-space: pre-wrap; font-size: 15px; }
+.top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.top h2, section.small h2 { font-size: 22px; margin: 0; }
+section.small h2 { margin-bottom: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+#history { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
+#history li { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 4px 16px; align-items: start; border-bottom: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere; }
+#history li.empty { display: block; }
+.badge { justify-self: start; font-size: 14px; font-weight: 600; background: var(--main-soft); color: var(--main-dark); border-radius: 999px; padding: 2px 12px; }
+.body { white-space: pre-wrap; font-size: 15px; color: var(--sub); }
+#history .meta { margin: 0; }
+dialog { width: min(480px, calc(100% - 32px)); border: 0; border-radius: 24px; padding: 28px; color: var(--ink); box-shadow: 0 24px 64px #14181f4d; }
+dialog h2 { font-size: 22px; }
+dialog .bubble { background: var(--soft); }
+dialog::backdrop { background: #14181f99; }
+dialog .row { justify-content: flex-end; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 24px; } .phone { padding-bottom: 28px; } .phone .clock { display: none; } }
+@media (max-width: 600px) { header, main { padding-inline: 16px; } section { padding: 20px 16px; } h2 { font-size: 26px; } #history li { grid-template-columns: minmax(0, 1fr); } #form button.main { width: 100%; } }
+
+/* 区切りをはっきりさせる: 帯の見出し・枠線・背景の差 */
+body { background: #dfe8ea; }
+header { max-width: none; background: var(--main); color: #fff; padding: 14px max(24px, calc((100% - 1152px) / 2)); }
+main { padding-top: 24px; }
+section { padding: 0; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; margin-bottom: 24px; }
+section > h2, .top, section.small > h2 { margin: 0; padding: 14px 24px; font-size: 20px; background: var(--main-soft); border-bottom: 1px solid var(--edge); }
+.top { font-size: 16px; }
+.top h2 { font-size: 20px; }
+.inner { padding: 24px; }
+.cols { gap: 24px; }
+.panel { border: 1px solid var(--edge); border-radius: 10px; padding: 16px; margin: 0 0 20px; background: #f3f7f8; }
+.panel > legend { padding: 0 8px; margin: 0 0 0 -8px; font-size: 17px; }
+#targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+#targets label { border: 1px solid var(--edge); border-radius: 8px; background: #fff; padding: 8px 12px; gap: 10px; line-height: 1.35; }
+#targets label::before { content: "" / ""; flex: none; width: 22px; height: 22px; border: 2px solid var(--edge); border-radius: 50%; display: grid; place-items: center; font-size: 14px; }
+#targets label:hover { background: var(--main-soft); }
+#targets label:has(:checked) { background: var(--main); border-color: var(--main); }
+#targets label:has(:checked)::before { content: "✓" / ""; margin: 0; background: #fff; border-color: #fff; color: var(--main); }
+#targets code { display: block; font-size: 13px; font-weight: 400; color: var(--sub); }
+#targets label:has(:checked) code { color: #fff; }
+code { font-family: ui-monospace, Consolas, monospace; }
+#history { margin: 0; border-top: 0; }
+#history li { border-color: var(--edge); }
+#history li:last-child { border-bottom: 0; }
+#history code { display: block; font-size: 13px; color: var(--sub); margin-top: 4px; }
+button:not(.main) { border: 1px solid var(--edge); }
+dialog { border: 1px solid var(--edge); border-radius: 12px; }
+dialog .bubble { border: 1px solid var(--edge); }
+@media (max-width: 600px) { .inner, section > h2, .top, section.small > h2 { padding-inline: 16px; } }
+</style>
+</head>
+<body>
+<div class="sample">画面サンプル（実際の配信はしません）。履歴の内容は見本です。</div>
+<header>
+  <h1>FCM 通知配信</h1>
+  <p>FCM: MOCK（送信せず履歴のみ）</p>
+</header>
+<main>
+  <section>
+    <h2>通知を配信</h2>
+    <form id="form" class="inner" novalidate>
+      <div class="cols">
+        <div>
+          <fieldset class="panel">
+            <legend>1. 配信先の種類を1つ選ぶ</legend>
+            <p class="meta">選んだ種類を受け取っている端末すべてに届きます。英字は内部キーです。</p>
+            <div id="targets"></div>
+          </fieldset>
+          <fieldset class="panel">
+            <legend>2. 内容を入力する</legend>
+          <div class="field"><label class="label" for="title">通知タイトル</label>
+            <input type="text" id="title" maxlength="100" placeholder="例: メンテナンスのお知らせ"></div>
+          <div class="field"><label class="label" for="text">通知本文</label>
+            <textarea id="text" rows="4" maxlength="1000" placeholder="例: 明日 10:00〜11:00 は停止します"></textarea>
+            <p class="meta">タイトルか本文のどちらかは必須です。</p></div>
+          </fieldset>
+          <button class="main">内容を確認する</button>
+          <p id="result" role="status"></p>
+        </div>
+        <div class="panel">
+          <span class="label">届き方の見本</span>
+          <div class="phone"><span class="clock" aria-hidden="true">10:00</span><div class="bubble"><strong id="p-title"></strong><span id="p-text"></span></div></div>
+          <p class="meta">実際の見え方は端末によって違います。選んだ種類の名前は通知に出ません。</p>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <div class="top">
+      <h2>配信履歴</h2>
+      <div class="row"><label for="filter">種類で絞り込む</label><select id="filter"></select></div>
+    </div>
+    <div class="inner">
+      <p class="meta">履歴はサーバーを再起動すると消えます。</p>
+      <ul id="history"></ul>
+    </div>
+  </section>
+
+  <section class="small">
+    <h2>ログイン状態</h2>
+    <div class="inner">
+    <div class="row"><span>パスキーでログイン中</span><button type="button" disabled>ログアウト</button></div>
+    <p class="meta">パスキーの登録と削除は今の画面のまま変えません（このサンプルでは省略）。</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirm" aria-labelledby="c-head">
+  <h2 id="c-head"></h2>
+  <div class="preview"><div class="bubble"><strong id="c-title"></strong><span id="c-text"></span></div></div>
+  <p>配信すると取り消せません。</p>
+  <div class="row"><button type="button" id="cancel">戻る</button><button type="button" class="main" id="send">配信する</button></div>
+</dialog>
+
+<script>
+const TOPICS = [
+  ['news', 'お知らせ'], ['trouble', '障害情報'], ['maintenance', 'メンテナンス'], ['event', 'イベント'], ['sale', 'セール'],
+  ['newitem', '新商品'], ['restock', '再入荷'], ['closing', '臨時休業'], ['disaster', '災害時の案内'], ['survey', 'アンケート'],
+];
+const NAME = Object.fromEntries(TOPICS);
+const history = [
+  { topic: 'trouble', at: '2026/12/14 15:20', title: '復旧しました', body: '注文ページは通常どおり使えます。' },
+  { topic: 'trouble', at: '2026/12/14 14:05', title: '注文ページの障害', body: '現在つながりにくくなっています。' },
+  { topic: 'news', at: '2026/12/10 10:00', title: '年末年始の営業', body: '12/31〜1/3 は休業します。' },
+];
+const $ = (s) => document.querySelector(s);
+const picked = () => document.querySelector('[name=topic]:checked')?.value;
+
+$('#targets').innerHTML = TOPICS.map(([id, name]) =>
+  `<label for="t-${id}"><input type="radio" name="topic" id="t-${id}" value="${id}"><span>${name}<code>${id}</code></span></label>`).join('');
+$('#filter').innerHTML = '<option value="">すべて</option>' + TOPICS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
+
+function preview() {
+  $('#p-title').textContent = $('#title').value || ($('#text').value ? '' : '通知タイトル');
+  $('#p-text').textContent = $('#text').value || ($('#title').value ? '' : '通知本文');
+}
+
+function renderHistory() {
+  const rows = history.filter((h) => !$('#filter').value || h.topic === $('#filter').value);
+  $('#history').replaceChildren(...rows.map((h) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<div><span class="badge"></span><code></code></div><div><strong></strong><div class="body"></div></div><div class="meta"></div>';
+    li.querySelector('.badge').textContent = NAME[h.topic];
+    li.querySelector('code').textContent = h.topic;
+    li.querySelector('strong').textContent = h.title || '（タイトルなし）';
+    li.querySelector('.body').textContent = h.body;
+    li.querySelector('.meta').textContent = `${h.at} 配信（MOCK）`;
+    return li;
+  }));
+  if (!rows.length) $('#history').innerHTML = '<li class="meta empty">この種類の配信はまだありません。</li>';
+}
+
+function mark(on) { for (const s of ['#title', '#text']) { $(s).classList.toggle('bad', on); $(s).setAttribute('aria-invalid', on); } }
+function result(text, kind) { if (!text) mark(false); $('#result').textContent = text; $('#result').className = kind; }
+
+$('#form').addEventListener('input', () => { preview(); result('', ''); });
+$('#filter').onchange = renderHistory;
+$('#form').onsubmit = (e) => {
+  e.preventDefault();
+  if (!picked()) return result('配信先の種類を選んでください。', 'ng');
+  if (!$('#title').value.trim() && !$('#text').value.trim()) { mark(true); $('#title').focus(); return result('タイトルか本文を入力してください。', 'ng'); }
+  result('', '');
+  $('#c-head').textContent = `「${NAME[picked()]}」（${picked()}）に配信しますか？`;
+  $('#c-title').textContent = $('#title').value;
+  $('#c-text').textContent = $('#text').value;
+  $('#confirm').showModal();
+};
+$('#cancel').onclick = () => $('#confirm').close();
+$('#send').onclick = () => {
+  const topic = picked();
+  history.unshift({ topic, at: new Date().toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }), title: $('#title').value, body: $('#text').value });
+  $('#confirm').close();
+  $('#form').reset();
+  $('#filter').value = '';
+  preview();
+  renderHistory();
+  result(`「${NAME[topic]}」に配信しました（MOCK）。`, 'ok');
+};
+preview();
+renderHistory();
+</script>
+</body>
+</html>
