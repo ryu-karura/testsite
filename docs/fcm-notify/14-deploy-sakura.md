@@ -82,7 +82,29 @@ PHP か Python のバックエンドを、さくらのレンタルサーバー�
 | `<リポジトリ>/fcm-notify/python/www/index.cgi` | `/home/<アカウント名>/www/notify/index.cgi` | 入口 | **`755`**（実行できるようにする） |
 | `<秘密フォルダ>/config.ini` | `/home/<アカウント名>/fcm-notify/app/config.ini` | 見えない | **`600`** |
 
-### 2-4. 置かないもの
+### 2-4. 画面のファイル（frontend）の置き方
+
+**画面のファイルはビルド不要。Git の `fcm-notify/frontend/` をそのまま置く。** 素の HTML・CSS・JavaScript で、必要なライブラリ（`public/vendor/index.umd.min.js`）も Git に入っている。Firebase の SDK は受信ページを開いたブラウザが `www.gstatic.com` から読み込む。
+
+- 置く場所は `app/` の直下（`/home/<アカウント名>/fcm-notify/app/frontend/`）。`src/`（PHP）や `fcm_notify/`（Python）の中ではない。
+- フォルダ名は `frontend` のまま。**リネームしない**（アプリは `app/frontend/` を探す。別の名前・場所にするときだけ `config.ini` の `FRONTEND_DIR` で指定する）。
+- 中のフォルダ構成も変えない。PHP・Python で同じものを使う。
+
+```
+/home/<アカウント名>/fcm-notify/app/frontend/
+├── admin/
+│   ├── index.html        管理画面
+│   └── app.js
+└── public/
+    ├── login.html        ログイン画面
+    ├── login.js
+    ├── subscribe.html    受信ページ
+    ├── style.css
+    └── vendor/
+        └── index.umd.min.js
+```
+
+### 2-5. 置かないもの
 
 リポジトリの次のものは Docker 用・開発用なので、サーバーには置かない。
 
