@@ -9,8 +9,6 @@ build/
 target/
 .gradle/
 node_modules/
-fcm-test/public-site/dist/
-fcm-test/public-site/firebase-config.js
 **/tests/e2e/node_modules/
 **/tests/e2e/.state.json
 fcm-notify/dist/
