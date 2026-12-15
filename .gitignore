@@ -1,8 +1,5 @@
 .env
 **/secrets/
-# 証明書・鍵（生成スクリプトのみ管理）
-storage-test/certs/*
-!storage-test/certs/gen-certs.sh
 **/gateway/keys/
 **/results/
 build/
