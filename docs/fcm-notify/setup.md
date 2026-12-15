@@ -37,14 +37,14 @@ Firebase の準備から、受信ページの公開、管理サーバーの起�
 
 ### 1-4. 配布物
 
-GitHub の「Releases」から次をダウンロードする。作り方は 13 章。
+用途ごとに zip が分かれている。管理サーバーは、起動方法に合わせてどちらか 1 つを使う。作り方は 13 章。
 
-| ファイル | 内容 |
-|---|---|
-| `fcm-notify-site-バージョン.zip` | 受信ページ |
-| `fcm-notify-admin-バージョン.war` | 管理サーバー |
-| `config.sample.ini` | 管理サーバーの設定の見本 |
-| `firestore.rules` | Firestore のセキュリティルール |
+| 用途 | ファイル | 中身 |
+|---|---|---|
+| 受信ページ | `fcm-notify-site-バージョン.zip` | 公開するファイル一式 |
+| 管理サーバー（単独起動） | `fcm-notify-admin-standalone-バージョン.zip` | `fcm-notify-admin.war`、`config.sample.ini`、`topics.json`、`fcm-notify.service` |
+| 管理サーバー（Tomcat 9） | `fcm-notify-admin-tomcat-バージョン.zip` | `fcm-notify-admin.war`、`config.sample.ini`、`topics.json`、`setenv.sh` |
+| Firebase | `fcm-notify-firebase-バージョン.zip` | `firestore.rules`（Firestore のセキュリティルール） |
 
 ## 2. Firebase プロジェクトを作る
 
@@ -269,25 +269,7 @@ sudo chmod 700 /var/lib/fcm-notify
 FCM_NOTIFY_CONFIG=/etc/fcm-notify/config.ini PORT=8080 java -jar /opt/fcm-notify/fcm-notify-admin.war
 ```
 
-サーバーの起動時に自動で動かすには、`/etc/systemd/system/fcm-notify.service` を作る。
-
-```ini
-[Unit]
-Description=fcm-notify admin
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=fcm-notify
-Environment=FCM_NOTIFY_CONFIG=/etc/fcm-notify/config.ini
-Environment=PORT=8080
-ExecStart=/usr/bin/java -jar /opt/fcm-notify/fcm-notify-admin.war
-SuccessExitStatus=143
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
+サーバーの起動時に自動で動かすには、配布物の `fcm-notify.service` を `/etc/systemd/system/` に置く。ファイルを置く場所やユーザー名を変えたときは、中の記載も合わせる。
 
 ```bash
 sudo systemctl daemon-reload
@@ -296,7 +278,7 @@ sudo systemctl enable --now fcm-notify
 
 ### 9-4. Tomcat 9 に置く
 
-1. Tomcat の `bin/setenv.sh` に次の行を書く。ファイルがなければ作る。
+1. 配布物の `setenv.sh` を、Tomcat の `bin` フォルダに置く。`bin/setenv.sh` が既にあるときは、次の行を書き足す。
 
    ```bash
    export CATALINA_OPTS="$CATALINA_OPTS -DFCM_NOTIFY_CONFIG=/etc/fcm-notify/config.ini"
@@ -440,12 +422,22 @@ Web アプリ設定の `apiKey` は公開される値だが、使えるサイト
 
 ## 13. リリースと開発
 
-### 13-1. リリースを作る
+### 13-1. 配布物を作る
+
+GitHub Actions を手動で実行して作る。
+
+| 名前 | 使う場面 | 結果 |
+|---|---|---|
+| **Build: fcm-notify** | 試しに作る。用途を 1 つだけ選んで作ることもできる | 実行結果の画面の **「Artifacts」** に並ぶ。30 日で消える。ファイル名には、バージョンの代わりにコミットの番号が付く |
+| **Release: fcm-notify** | 正式に公開する。すべての用途を作る | **「Releases」** に、バージョン付きで残る |
 
 1. GitHub の **「Actions」** タブを開く。
-2. 左の一覧から **「Release: fcm-notify」** を選ぶ。
-3. **「Run workflow」** を押し、バージョン（例: `2.0.0`）を入力して実行する。
-4. 終わると「Releases」に 1-4 のファイルが並ぶ。
+2. 左の一覧から、上の表の名前を選ぶ。
+3. **「Run workflow」** を押し、用途（Build）またはバージョン（Release。例: `2.0.0`）を入れて実行する。
+
+一覧に名前が出るのは、ワークフローのファイルがデフォルトブランチに入った後。
+
+手元で作るときは `bash fcm-notify/scripts/package.sh 2.0.0` を実行する。`fcm-notify/dist/` にできる。
 
 ### 13-2. 手元の Docker と Codespaces で動かす
 

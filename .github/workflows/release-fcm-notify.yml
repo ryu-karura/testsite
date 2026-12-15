@@ -52,16 +52,10 @@ jobs:
           cache: maven
           cache-dependency-path: fcm-notify/admin/pom.xml
 
-      - name: 管理サーバーの WAR を作る
-        run: mvn -B -ntp -f fcm-notify/admin/pom.xml package -DskipTests
-
-      - name: 配布物をそろえる
+      - name: 用途ごとの配布物を作る
         run: |
-          mkdir -p release
-          cp fcm-notify/admin/target/fcm-notify-admin.war "release/fcm-notify-admin-$VERSION.war"
-          cp fcm-notify/admin/config.sample.ini fcm-notify/firebase/firestore.rules release/
-          (cd fcm-notify/site && zip -qr "../../release/fcm-notify-site-$VERSION.zip" .)
-          (cd release && sha256sum -- * > SHA256SUMS)
+          bash fcm-notify/scripts/package.sh "$VERSION"
+          (cd fcm-notify/dist && sha256sum -- *.zip > SHA256SUMS)
 
       - name: リリースノートを作る
         run: |
@@ -72,9 +66,9 @@ jobs:
           | ファイル | 内容 |
           |---|---|
           | fcm-notify-site-${VERSION}.zip | 受信ページ（静的ファイル） |
-          | fcm-notify-admin-${VERSION}.war | 管理サーバー（Java 17。単独起動と Tomcat 9） |
-          | config.sample.ini | 管理サーバーの設定の見本 |
-          | firestore.rules | Firestore のセキュリティルール |
+          | fcm-notify-admin-standalone-${VERSION}.zip | 管理サーバー。単独で起動するとき（Java 17） |
+          | fcm-notify-admin-tomcat-${VERSION}.zip | 管理サーバー。Tomcat 9 に置くとき（Java 17） |
+          | fcm-notify-firebase-${VERSION}.zip | Firestore のセキュリティルール |
 
           導入の手順: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/fcm-notify/setup.md
           NOTES
@@ -83,6 +77,6 @@ jobs:
         run: |
           flags=()
           [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
-          gh release create "$TAG" release/* \
+          gh release create "$TAG" fcm-notify/dist/*.zip fcm-notify/dist/SHA256SUMS \
             --target "$GITHUB_SHA" --title "fcm-notify $VERSION" --notes-file notes.md "${flags[@]}"
           echo "公開: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,17 @@
+# 管理サーバーを単独で起動し、サーバーの起動時にも自動で動かすための設定（systemd）。
+# /etc/systemd/system/ に置く
+[Unit]
+Description=fcm-notify admin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=fcm-notify
+Environment=FCM_NOTIFY_CONFIG=/etc/fcm-notify/config.ini
+Environment=PORT=8080
+ExecStart=/usr/bin/java -jar /opt/fcm-notify/fcm-notify-admin.war
+SuccessExitStatus=143
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

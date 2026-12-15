@@ -1,0 +1,81 @@
+# fcm-notify の配布物を、用途ごとに作る（手動実行）。公開はしない。
+# 実行: Actions タブ →「Build: fcm-notify」→「Run workflow」→ 用途を選ぶ。
+# できたものは、実行結果の画面の「Artifacts」からダウンロードする（30 日で消える）。
+name: "Build: fcm-notify"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "用途"
+        required: true
+        type: choice
+        default: すべて
+        options:
+          - すべて
+          - site（受信ページ）
+          - admin-standalone（管理サーバー・単独起動）
+          - admin-tomcat（管理サーバー・Tomcat 9）
+          - firebase（Firestore のセキュリティルール）
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        if: inputs.target == 'すべて' || startsWith(inputs.target, 'admin-')
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: fcm-notify/admin/pom.xml
+
+      - name: 配布物を作る
+        run: |
+          targets=()
+          [ "$TARGET" = "すべて" ] || targets=("${TARGET%%（*}")
+          # ファイル名には、バージョンの代わりにコミットの番号を付ける
+          rev=${GITHUB_SHA::7}
+          echo "REV=$rev" >> "$GITHUB_ENV"
+          bash fcm-notify/scripts/package.sh "$rev" "${targets[@]}"
+
+      # フォルダを渡す。ダウンロードすると、用途ごとに 1 つの zip になる
+      - uses: actions/upload-artifact@v7
+        if: inputs.target == 'すべて' || startsWith(inputs.target, 'site')
+        with:
+          name: fcm-notify-site-${{ env.REV }}
+          path: fcm-notify/dist/fcm-notify-site-${{ env.REV }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.target == 'すべて' || startsWith(inputs.target, 'admin-standalone')
+        with:
+          name: fcm-notify-admin-standalone-${{ env.REV }}
+          path: fcm-notify/dist/fcm-notify-admin-standalone-${{ env.REV }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.target == 'すべて' || startsWith(inputs.target, 'admin-tomcat')
+        with:
+          name: fcm-notify-admin-tomcat-${{ env.REV }}
+          path: fcm-notify/dist/fcm-notify-admin-tomcat-${{ env.REV }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.target == 'すべて' || startsWith(inputs.target, 'firebase')
+        with:
+          name: fcm-notify-firebase-${{ env.REV }}
+          path: fcm-notify/dist/fcm-notify-firebase-${{ env.REV }}
+          if-no-files-found: error
+          retention-days: 30
