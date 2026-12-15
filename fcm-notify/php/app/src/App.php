@@ -18,21 +18,32 @@ final class App
 {
     private const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.0.2';
     private const HISTORY_MAX = 100;
+    /** 利用者用の入口だけが受け付けるパス。これ以外の API は管理者用の入口だけが受け付ける */
+    private const PUBLIC_ROUTES = ['/config.js', '/firebase-messaging-sw.js', '/api/subscribe'];
+
+    /** 入口の種類。public: 利用者用（受信ページだけ）、admin: 管理者用（管理画面・ログインだけ） */
+    private readonly string $mode;
 
     private readonly Settings $s;
     private readonly Push $push;
-    private readonly BasicAuth|OtpPasskeyAuth $auth;
+    /** 利用者用の入口（public）では null（ログインを扱わない） */
+    private readonly BasicAuth|OtpPasskeyAuth|null $auth;
     private readonly bool $subscribeEnabled;
     /** 設置先のパス（例: /notify）。ルート直下なら空文字。 */
     private string $basePath = '';
 
-    public function __construct(string $appDir, ?Settings $settings = null, bool $quiet = true)
+    public function __construct(string $appDir, ?Settings $settings = null, bool $quiet = true, ?string $mode = null)
     {
+        $mode = strtolower(trim($mode ?? (getenv('APP_MODE') ?: 'public')));
+        if (!in_array($mode, ['public', 'admin'], true)) {
+            throw new \InvalidArgumentException("APP_MODE は public か admin: {$mode}");
+        }
+        $this->mode = $mode;
         $this->s = $settings ?? Settings::load($appDir);
         $this->push = new Push($this->s);
-        $this->auth = $this->s->adminPass !== ''
+        $this->auth = $this->mode === 'public' ? null : ($this->s->adminPass !== ''
             ? new BasicAuth($this->s->adminUser, $this->s->adminPass)
-            : new OtpPasskeyAuth($this->s, Mailer::fromUrl($this->s->smtpUrl, $quiet));
+            : new OtpPasskeyAuth($this->s, Mailer::fromUrl($this->s->smtpUrl, $quiet)));
         $this->subscribeEnabled = $this->push->enabled() && $this->s->firebaseWebConfig !== null && $this->s->vapidKey !== '';
     }
 
@@ -42,7 +53,7 @@ final class App
         if ($this->auth instanceof OtpPasskeyAuth) {
             $this->auth->onStart();
         }
-        Support::log("listening on :8080 (backend: php, FCM: {$this->push->mode()}, topic: {$this->s->fcmTopic}, auth: " . $this->auth::MODE . ')');
+        Support::log("listening on :8080 (backend: php, FCM: {$this->push->mode()}, topic: {$this->s->fcmTopic}, auth: " . ($this->auth === null ? '-' : $this->auth::MODE) . ')');
     }
 
     public function build(): SlimApp
@@ -53,6 +64,16 @@ final class App
         $this->basePath = rtrim($dir === '.' ? '' : $dir, '/');
         $app->setBasePath($this->basePath);
         $app->addBodyParsingMiddleware();
+        // 入口の種類に合わない API は、存在しないものとして扱う（静的ファイルは下の最後のルートで振り分ける）
+        $app->add(function (Request $req, $handler): Response {
+            $route = \Slim\Routing\RouteContext::fromRequest($req)->getRoute();
+            $pattern = $route?->getPattern();
+            if ($pattern !== null && $pattern !== '/[{path:.*}]'
+                && in_array($pattern, self::PUBLIC_ROUTES, true) !== ($this->mode === 'public')) {
+                throw new ApiError(404, 'not found');
+            }
+            return $handler->handle($req);
+        });
         $app->addRoutingMiddleware();
         $errors = $app->addErrorMiddleware(false, false, false);
         $errors->setDefaultErrorHandler(function (Request $req, \Throwable $e) use ($app): Response {
@@ -198,7 +219,15 @@ final class App
         // ---------- 静的ファイル（最後に評価） ----------
         $app->get('/[{path:.*}]', function (Request $req, Response $res, array $args): Response {
             $path = $args['path'] ?? '';
-            if ($path !== '' && ($file = self::safeFile($this->s->frontendDir . '/public', $path))) {
+            if ($this->mode === 'public') {
+                // 利用者用: 受信ページだけ（入口の URL を開くと受信ページ）
+                if ($file = self::safeFile($this->s->frontendDir . '/public', $path === '' ? 'subscribe.html' : $path)) {
+                    return self::file($res, $file);
+                }
+                throw new ApiError(404, 'not found');
+            }
+            // 管理者用: ログイン画面とその部品はログインなしで返す。それ以外はログインが必要
+            if ($path !== '' && ($file = self::safeFile($this->s->frontendDir . '/login', $path))) {
                 return self::file($res, $file);
             }
             $this->requireAdmin($req);

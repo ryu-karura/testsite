@@ -34,6 +34,8 @@ public class Settings {
     public final Map<String, Object> firebaseWebConfig;
     public final String serviceAccountJson;
     public final String vapidKey;
+    /** 入口の種類。public: 利用者用（受信ページだけ）、admin: 管理者用（管理画面・ログインだけ） */
+    public final String mode;
 
     private final Environment env;
     private final Map<String, String> ini;
@@ -58,6 +60,14 @@ public class Settings {
         String web = jsonText("FIREBASE_WEB_CONFIG");
         this.firebaseWebConfig = web == null ? null : parseMap(web);
         this.vapidKey = get("FCM_VAPID_KEY", "");
+        this.mode = get("APP_MODE", "public").trim().toLowerCase();
+        if (!mode.equals("public") && !mode.equals("admin")) {
+            throw new IllegalStateException("APP_MODE は public か admin: " + mode);
+        }
+    }
+
+    public boolean isPublic() {
+        return "public".equals(mode);
     }
 
     private String raw(String key) {

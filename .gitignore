@@ -20,3 +20,4 @@ fcm-test/public-site/firebase-config.js
 **/java/target/
 fcm-notify/dist/
 **/config.ini
+__pycache__/

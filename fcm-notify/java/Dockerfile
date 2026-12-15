@@ -18,10 +18,16 @@ USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/srv/fcm-notify/fcm-notify.war"]
 
+# 同じ WAR を 2 つのコンテキストに配置する: /（利用者用、APP_MODE=public）と /admin/（管理者用、APP_MODE=admin）
 FROM tomcat:9.0-jre17 AS tomcat
 RUN rm -rf /usr/local/tomcat/webapps/* \
- && useradd --system app && mkdir -p /data && chown -R app /data /usr/local/tomcat
-COPY --from=build --chown=app /build/java/target/fcm-notify.war /usr/local/tomcat/webapps/ROOT.war
+ && useradd --system app && mkdir -p /data /usr/local/tomcat/conf/Catalina/localhost \
+ && for c in ROOT:public admin:admin; do \
+      printf '<Context docBase="/srv/fcm-notify/fcm-notify.war">\n  <Parameter name="APP_MODE" value="%s" override="false"/>\n</Context>\n' "${c#*:}" \
+        > "/usr/local/tomcat/conf/Catalina/localhost/${c%%:*}.xml"; \
+    done \
+ && chown -R app /data /usr/local/tomcat
+COPY --from=build --chown=app /build/java/target/fcm-notify.war /srv/fcm-notify/fcm-notify.war
 ENV DATA_DIR=/data
 USER app
 EXPOSE 8080

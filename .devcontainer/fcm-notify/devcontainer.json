@@ -8,12 +8,17 @@
   },
   "postStartCommand": "bash fcm-notify/scripts/start.sh",
   "forwardPorts": [
-    8090
+    8090,
+    8091
   ],
   "portsAttributes": {
     "8090": {
-      "label": "fcm-notify (起動時に Public 化)",
+      "label": "fcm-notify 受信ページ /・管理画面 /admin/（起動時に Public 化）",
       "onAutoForward": "openBrowser"
+    },
+    "8091": {
+      "label": "fcm-notify 管理画面（BACKEND=java のときだけ）",
+      "onAutoForward": "silent"
     }
   },
   "secrets": {

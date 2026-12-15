@@ -6,13 +6,26 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 
 | 実装 | 形態 | 状態の持ち方 |
 |---|---|---|
-| PHP | Apache の CGI（php-cgi）。入口 `www/index.php` と `.htaccess` | OTP・チャレンジ・履歴は `DATA_DIR/runtime/*.json`（ファイルロック） |
-| Python | Apache の CGI（`wsgiref.handlers.CGIHandler`）。入口 `www/index.cgi` と `.htaccess`。標準ライブラリ＋純 Python の依存のみ、Python 3.8 以上 | 同上 |
-| Java | Spring Boot 2.7 の実行可能 WAR（Java 17 以上、Tomcat 9）。`java -jar` 単独起動、または Tomcat などに WAR 配置 | メモリ（再起動で失効） |
+| PHP | Apache の CGI（php-cgi）。入口は利用者用 `www/` と管理者用 `www-admin/`（どちらも `index.php` と `.htaccess`） | OTP・チャレンジ・履歴は `DATA_DIR/runtime/*.json`（ファイルロック） |
+| Python | Apache の CGI（`wsgiref.handlers.CGIHandler`）。入口は利用者用 `www/` と管理者用 `www-admin/`（どちらも `index.cgi` と `.htaccess`）。標準ライブラリ＋純 Python の依存のみ、Python 3.8 以上 | 同上 |
+| Java | Spring Boot 2.7 の実行可能 WAR（Java 17 以上、Tomcat 9）。`java -jar` 単独起動、または Tomcat などに WAR 配置。入口ごとに 1 つ起動（配置）し、`APP_MODE` で種類を指定 | メモリ（再起動で失効） |
 
-- PHP / Python はレンタルサーバー（さくら等）に置けるよう、アプリ本体 `app/` を公開ディレクトリの外に、入口 `www/` の中身だけを公開ディレクトリに置く。
+- PHP / Python はレンタルサーバー（さくら等）に置けるよう、アプリ本体 `app/` を公開ディレクトリの外に、入口 `www/`・`www-admin/` の中身だけを公開ディレクトリの別々のフォルダに置く。
 - サブディレクトリに置いてもよい（例: `https://example.com/notify/`）。設置パスは CGI の `SCRIPT_NAME`（Java はコンテキストパス）から求め、リダイレクト先と Cookie の `Path` に使う。
 - Docker では、PHP / Python のコンテナ起動時に環境変数から `config.ini` を生成し、`runtime/` を消去してから起動時処理（OTP 送信）を行う。
+
+## 入口の種類（利用者用と管理者用）
+
+管理画面があることを利用者側に出さないため、入口を 2 つに分ける。同じアプリ本体・同じ設定を使い、入口の種類で受け付けるパスを変える。
+
+| 種類 | 指定 | 返すもの | それ以外 |
+|---|---|---|---|
+| 利用者用（`public`） | PHP / Python: `www/` の入口ファイル（`mode: 'public'` / `mode="public"`）。Java: `APP_MODE=public` | 受信ページ（入口の URL `/` と `/subscribe.html`）、`/style.css`、`/config.js`、`/firebase-messaging-sw.js`、`POST /api/subscribe` | すべて 404（ログイン画面・管理画面・`/auth/*`・管理用の `/api/*` も 404。ログインを促す応答もしない） |
+| 管理者用（`admin`） | PHP / Python: `www-admin/` の入口ファイル。Java: `APP_MODE=admin` | ログイン画面、管理画面、`/auth/*`、管理用の `/api/*` | 受信ページ用の `/config.js`・`/firebase-messaging-sw.js`・`/api/subscribe` は 404。それ以外の GET は未ログインならログイン画面へ |
+
+- 入口ファイルで指定しない場合は、環境変数 `APP_MODE` を見る。それも無ければ `public`（指定を忘れても管理画面は出ない）。`public`・`admin` 以外の値は起動エラー。
+- 利用者用の入口ではログインの仕組み自体を作らない（`auth-state.json` も読み書きしない）。
+- Docker では利用者用を `/`、管理者用を `/admin/` に置く（Java の単独起動だけは管理者用を別プロセス・ポート 8091）。本番では管理者用のフォルダ名を推測されにくい名前にする（[14-deploy-sakura.md](14-deploy-sakura.md)）。
 
 ## 設定
 
@@ -25,7 +38,8 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 | 変数 | 既定値 | 内容 |
 |---|---|---|
 | `PORT` | `8080` | Java の単独起動時の待受ポート（PHP / Python は Apache の設定） |
-| `FRONTEND_DIR` | `frontend` | PHP / Python: `admin/` と `public/` を含むフロントエンドのディレクトリ（Java は WAR に同梱） |
+| `APP_MODE` | `public` | 入口の種類（`public` / `admin`）。PHP / Python は入口ファイルで指定するので通常は使わない。`config.ini` には書かない（2 つの入口で共有するため） |
+| `FRONTEND_DIR` | `frontend` | PHP / Python: `public/`・`login/`・`admin/` を含むフロントエンドのディレクトリ（Java は WAR に同梱） |
 | `DATA_DIR` | `data`（Docker では `/data`） | 認証状態ファイル `auth-state.json` と `runtime/` の保存先。公開ディレクトリの外に置く |
 | `APP_ORIGIN` | `http://localhost:8090` | ブラウザから見た origin。パスキーの RP ID と Cookie の Secure 判定に使う |
 | `ADMIN_USER` / `ADMIN_PASS` | `admin` / 空 | `ADMIN_PASS` があれば Basic 認証、空なら OTP＋パスキー |
@@ -39,14 +53,22 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 
 ## ルーティング
 
-### 公開（認証なし）
+パスは入口からの相対。例: 利用者用の入口が `/notify/` なら `/notify/api/subscribe`。
+
+### 利用者用の入口（認証なし）
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| GET | `/login.html` `/login.js` `/subscribe.html` `/style.css` `/vendor/*` | `FRONTEND_DIR/public` の静的ファイル |
+| GET | `/`、`/subscribe.html`、`/style.css` | `FRONTEND_DIR/public` の静的ファイル（`/` は `subscribe.html`） |
 | GET | `/config.js` | `window.APP_CONFIG = {subscribeEnabled, firebase, vapidKey};`（受信ページの表示名は [02-subscribe-screen.md](02-subscribe-screen.md) で追加予定） |
 | GET | `/firebase-messaging-sw.js` | 受信ページ用 Service Worker。無効時 404 |
 | POST | `/api/subscribe` | `{token}` → トピック購読。`{success, errors}`。無効時 404 |
+
+### 管理者用の入口（認証なし）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/login.html` `/login.js` `/style.css` `/vendor/*` | `FRONTEND_DIR/login` の静的ファイル |
 | GET | `/auth/info` | `{mode, loggedIn, hasPasskeys, mailTo, mailEnabled}`（Basic モードでは `{mode:"basic"}`） |
 | POST | `/auth/otp/send` | OTP 再発行・送信。60 秒以内の再送は 429 |
 | POST | `/auth/otp/verify` | `{code}` → 成功で OTP セッション Cookie |
@@ -54,7 +76,7 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 | POST | `/auth/passkey/login/verify` | `{challengeId, response}` → 成功でパスキーセッション Cookie |
 | POST | `/auth/logout` | Cookie を消す |
 
-### 要ログイン
+### 管理者用の入口（要ログイン）
 
 | メソッド | パス | 内容 |
 |---|---|---|
@@ -67,7 +89,7 @@ Python / PHP / Java の 3 実装は、すべてこの仕様に従う。フロン
 | POST | `/auth/passkey/register/verify` | `{challengeId, response, name}` → 登録し、パスキーセッションに切り替え |
 | DELETE | `/auth/passkeys/{id}` | `{deleted}` |
 
-未ログイン時の応答:
+未ログイン時の応答（管理者用の入口だけ。利用者用の入口ではこれらのパスは 404）:
 
 - OTP＋パスキーモード: `/api/*`・`/auth/*` は 401 `{"error":"login required"}`、それ以外の GET は `/login.html` へ 302。
 - Basic モード: 401 ＋ `WWW-Authenticate: Basic realm="fcm-notify admin", charset="UTF-8"`。

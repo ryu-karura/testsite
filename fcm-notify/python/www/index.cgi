@@ -1,6 +1,7 @@
 #!/usr/local/bin/python3
 # -*- coding: utf-8 -*-
-# fcm-notify（Python / CGI）の入口。公開ディレクトリにはこのファイルと .htaccess だけを置く。
+# fcm-notify（Python / CGI）の利用者用の入口（受信ページだけ。管理画面は www-admin/ の入口）。
+# 公開ディレクトリにはこのファイルと .htaccess だけを置く。
 # アプリ本体（app/）は公開ディレクトリの外に置き、下の APP_DIR を設置先に合わせて書き換える。
 # 1 行目は python3 の場所（さくらのレンタルサーバーは /usr/local/bin/python3）。パーミッションは 755。
 import os
@@ -17,4 +18,4 @@ from wsgiref.handlers import CGIHandler  # noqa: E402
 
 from fcm_notify.app import App  # noqa: E402
 
-CGIHandler().run(App(APP_DIR))
+CGIHandler().run(App(APP_DIR, mode="public"))

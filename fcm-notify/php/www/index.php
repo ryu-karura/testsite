@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// fcm-notify（PHP / CGI）の入口。公開ディレクトリにはこのファイルと .htaccess だけを置く。
+// fcm-notify（PHP / CGI）の利用者用の入口（受信ページだけ。管理画面は www-admin/ の入口）。
+// 公開ディレクトリにはこのファイルと .htaccess だけを置く。
 // アプリ本体（app/）は公開ディレクトリの外に置き、下の場所を設置先に合わせて書き換える。
 $appDir = getenv('FCM_NOTIFY_APP_DIR') ?: __DIR__ . '/../app';
 
@@ -13,4 +14,4 @@ if (!isset($_SERVER['HTTP_AUTHORIZATION']) && isset($_SERVER['REDIRECT_HTTP_AUTH
 
 require $appDir . '/vendor/autoload.php';
 
-(new FcmNotify\App($appDir))->build()->run();
+(new FcmNotify\App($appDir, mode: 'public'))->build()->run();

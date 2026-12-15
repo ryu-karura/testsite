@@ -58,7 +58,11 @@ public class AppController {
     public AppController(Settings s, Push push) throws IOException {
         this.s = s;
         this.push = push;
-        if (!s.adminPass.isEmpty()) {
+        if (s.isPublic()) {
+            // 利用者用の入口ではログインを扱わない
+            this.basic = null;
+            this.otp = null;
+        } else if (!s.adminPass.isEmpty()) {
             this.basic = new BasicAuth(s.adminUser, s.adminPass);
             this.otp = null;
         } else {
@@ -86,11 +90,11 @@ public class AppController {
 
     @EventListener(ApplicationReadyEvent.class)
     public void startup() {
-        if (otp != null) {
+        if (otp != null && !s.isPublic()) {
             otp.onStart();
         }
-        Support.log("started (backend: java, FCM: " + push.mode() + ", topic: " + s.fcmTopic + ", auth: "
-                + (otp != null ? OtpPasskeyAuth.MODE : BasicAuth.MODE) + ")");
+        Support.log("started (backend: java, mode: " + s.mode + ", FCM: " + push.mode() + ", topic: " + s.fcmTopic + ", auth: "
+                + (s.isPublic() ? "-" : otp != null ? OtpPasskeyAuth.MODE : BasicAuth.MODE) + ")");
     }
 
     // ---------- 公開: 受信ページ ----------
@@ -279,8 +283,17 @@ public class AppController {
     @GetMapping("/**")
     public ResponseEntity<byte[]> staticFile(HttpServletRequest req) {
         String rel = new UrlPathHelper().getPathWithinApplication(req).replaceFirst("^/+", "");
-        if (!rel.isEmpty() && files.containsKey("public/" + rel)) {
-            return file("public/" + rel);
+        if (s.isPublic()) {
+            // 利用者用: 受信ページだけ（入口の URL を開くと受信ページ）
+            String pub = "public/" + (rel.isEmpty() ? "subscribe.html" : rel);
+            if (files.containsKey(pub)) {
+                return file(pub);
+            }
+            throw new ApiError(404, "not found");
+        }
+        // 管理者用: ログイン画面とその部品はログインなしで返す。それ以外はログインが必要
+        if (!rel.isEmpty() && files.containsKey("login/" + rel)) {
+            return file("login/" + rel);
         }
         requireAdmin(req);
         String admin = "admin/" + (rel.isEmpty() ? "index.html" : rel);

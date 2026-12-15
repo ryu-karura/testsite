@@ -18,7 +18,9 @@ COPY --from=vendor /app/vendor /srv/fcm-notify/app/vendor
 COPY php/app/src /srv/fcm-notify/app/src
 COPY php/app/bin /srv/fcm-notify/app/bin
 COPY frontend /srv/fcm-notify/app/frontend
+# 利用者用の入口を / に、管理者用の入口を /admin/ に置く
 COPY php/www /srv/fcm-notify/www
+COPY php/www-admin /srv/fcm-notify/www/admin
 COPY php/docker/entrypoint.sh /usr/local/bin/fcm-notify-entrypoint
 COPY docker/write-config.sh /usr/local/bin/fcm-notify-write-config
 RUN chmod +x /usr/local/bin/fcm-notify-entrypoint /usr/local/bin/fcm-notify-write-config

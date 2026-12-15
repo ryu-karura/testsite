@@ -1,7 +1,9 @@
 name: fcm-notify
 
-# バックエンドは 1 つだけ起動する: docker compose --profile python|php|java up -d --build
+# バックエンドは 1 つだけ起動する: docker compose --profile python|php|java|java-tomcat up -d --build
 # （scripts/start.sh は .env の BACKEND で選ぶ）
+# 入口は 2 つ: 利用者用（受信ページ）http://localhost:8090/ と 管理者用（管理画面）http://localhost:8090/admin/
+# （java の単独起動だけは管理者用を別プロセスで起動する: http://localhost:8091/）
 
 x-backend: &backend
   environment: &backend-env
@@ -45,6 +47,24 @@ services:
     profiles: [java]
     build: { context: ., dockerfile: java/Dockerfile, target: standalone }
     image: fcm-notify-java:local
+    environment:
+      <<: *backend-env
+      APP_MODE: public
+    volumes: [java-data:/data]
+
+  # 単独起動の Java は 1 プロセス 1 入口のため、管理者用を別に起動する
+  java-admin:
+    <<: *backend
+    profiles: [java]
+    image: fcm-notify-java:local
+    pull_policy: never  # java サービスがビルドしたイメージを使う
+    depends_on: [java]
+    environment:
+      <<: *backend-env
+      APP_MODE: admin
+      APP_ORIGIN: ${ADMIN_ORIGIN:-http://localhost:8091}
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${ADMIN_PORT:-8091}:8080"
     volumes: [java-data:/data]
 
   # 同じ WAR を Tomcat に配置して動かす版

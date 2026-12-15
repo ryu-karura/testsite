@@ -14,4 +14,4 @@ from fcm_notify.settings import Settings  # noqa: E402
 settings = Settings(APP_DIR)
 for f in glob.glob(os.path.join(settings.runtime_dir, "*.json")):
     os.remove(f)
-App(APP_DIR, settings, quiet=False).startup()
+App(APP_DIR, settings, quiet=False, mode="admin").startup()

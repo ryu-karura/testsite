@@ -12,4 +12,4 @@ $runtime = $settings->runtimeDir();
 if (is_dir($runtime)) {
     array_map('unlink', glob($runtime . '/*.json') ?: []);
 }
-(new FcmNotify\App($appDir, $settings, false))->startup();
+(new FcmNotify\App($appDir, $settings, false, 'admin'))->startup();

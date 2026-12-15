@@ -14,10 +14,12 @@ RUN pip3 install --no-cache-dir --break-system-packages --target /srv/fcm-notify
 COPY python/app/fcm_notify /srv/fcm-notify/app/fcm_notify
 COPY python/app/startup.py /srv/fcm-notify/app/startup.py
 COPY frontend /srv/fcm-notify/app/frontend
+# 利用者用の入口を / に、管理者用の入口を /admin/ に置く
 COPY python/www /srv/fcm-notify/www
+COPY python/www-admin /srv/fcm-notify/www/admin
 COPY python/docker/entrypoint.sh /usr/local/bin/fcm-notify-entrypoint
 COPY docker/write-config.sh /usr/local/bin/fcm-notify-write-config
 RUN chmod +x /usr/local/bin/fcm-notify-entrypoint /usr/local/bin/fcm-notify-write-config \
- && chmod 755 /srv/fcm-notify/www/index.cgi
+ && chmod 755 /srv/fcm-notify/www/index.cgi /srv/fcm-notify/www/admin/index.cgi
 EXPOSE 8080
 ENTRYPOINT ["fcm-notify-entrypoint"]

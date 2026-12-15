@@ -73,8 +73,9 @@ jobs:
 
           ## 使い方（${ASSET}）
 
-          - 単独で起動: \`java -jar ${ASSET}\`（ポートは環境変数 PORT、既定 8080）
-          - Tomcat 9 に配置: \`webapps/ROOT.war\`（ルート）または \`webapps/notify.war\`（/notify/）に名前を変えて置く
+          - 入口は 2 つ。環境変数（Tomcat はコンテキストの Parameter）APP_MODE=public（受信ページ）と APP_MODE=admin（管理画面）で 1 つずつ起動・配置する
+          - 単独で起動: \`APP_MODE=public java -jar ${ASSET}\`（ポートは環境変数 PORT、既定 8080）。管理者用は別ポートで APP_MODE=admin
+          - Tomcat 9 に配置: WAR を webapps の外に置き、conf/Catalina/localhost/ に APP_MODE を指定したコンテキストファイルを 2 つ作る
           - 設定は環境変数、または config.sample.ini を元にした config.ini を環境変数 FCM_NOTIFY_CONFIG で指定
 
           詳しくは fcm-notify/README.md の「Java（Spring Boot）」

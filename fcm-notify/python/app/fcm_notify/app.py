@@ -117,11 +117,27 @@ def safe_file(base, rel):
     return p
 
 
+# 入口の種類。public: 利用者用（受信ページだけ）、admin: 管理者用（管理画面・ログインだけ）
+MODES = ("public", "admin")
+# 利用者用の入口だけが受け付けるパス。これ以外の API は管理者用の入口だけが受け付ける
+PUBLIC_ROUTES = ("/config.js", "/firebase-messaging-sw.js", "/api/subscribe")
+
+
+def resolve_mode(mode):
+    mode = (mode or os.environ.get("APP_MODE") or "public").strip().lower()
+    if mode not in MODES:
+        raise ValueError("APP_MODE は public か admin: %s" % mode)
+    return mode
+
+
 class App(object):
-    def __init__(self, app_dir, settings=None, quiet=True):
+    def __init__(self, app_dir, settings=None, quiet=True, mode=None):
+        self.mode = resolve_mode(mode)
         self.s = settings or Settings(app_dir)
         self.push = Push(self.s)
-        if self.s.admin_pass:
+        if self.mode == "public":
+            self.auth = None  # 利用者用の入口ではログインを扱わない
+        elif self.s.admin_pass:
             self.auth = BasicAuth(self.s.admin_user, self.s.admin_pass)
         else:
             self.auth = OtpPasskeyAuth(self.s, parse_smtp_url(self.s.smtp_url, quiet))
@@ -152,7 +168,7 @@ class App(object):
         if isinstance(self.auth, OtpPasskeyAuth):
             self.auth.on_start()
         log("listening on :8080 (backend: python, FCM: %s, topic: %s, auth: %s)"
-            % (self.push.mode, self.s.fcm_topic, self.auth.MODE))
+            % (self.push.mode, self.s.fcm_topic, self.auth.MODE if self.auth else "-"))
 
     # ---------- WSGI ----------
     def __call__(self, environ, start_response):
@@ -188,6 +204,9 @@ class App(object):
                 match = found is not None
                 args = tuple(unquote(g) for g in found.groups()) if found else ()
             if match:
+                # 入口の種類に合わないパスは、存在しないものとして扱う
+                if (pattern in PUBLIC_ROUTES) != (self.mode == "public"):
+                    raise ApiError(404, "not found")
                 if m == method:
                     return handler(req, *args)
                 allowed = True
@@ -359,8 +378,15 @@ class App(object):
     # ---------- 静的ファイル（最後に評価） ----------
     def static(self, req):
         rel = req.path.lstrip("/")
+        if self.mode == "public":
+            # 利用者用: 受信ページだけ（入口の URL を開くと受信ページ）
+            f = safe_file(os.path.join(self.s.frontend_dir, "public"), rel or "subscribe.html")
+            if f:
+                return self.file(f)
+            raise ApiError(404, "not found")
+        # 管理者用: ログイン画面とその部品はログインなしで返す。それ以外はログインが必要
         if rel:
-            f = safe_file(os.path.join(self.s.frontend_dir, "public"), rel)
+            f = safe_file(os.path.join(self.s.frontend_dir, "login"), rel)
             if f:
                 return self.file(f)
         self.require_admin(req)

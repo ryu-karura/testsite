@@ -1,0 +1,12 @@
+# fcm-notify（Python / CGI）: すべてのリクエストを index.cgi に渡す
+DirectoryIndex index.cgi
+Options +ExecCGI -Indexes
+AddHandler cgi-script .cgi
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Basic 認証の Authorization ヘッダーを CGI に渡す
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^(.*)$ index.cgi/$1 [QSA,END]
+</IfModule>
