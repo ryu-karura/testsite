@@ -17,6 +17,67 @@ Firebase の準備から、受信ページの公開、管理サーバーの起�
 | Web アプリ設定 | `apiKey` などが並んだ数行の文字 | 公開してよい | 4 章 |
 | VAPID 鍵 | `B` で始まる 80 文字以上の文字列 | 公開してよい | 5 章 |
 
+
+以下は、3 つとも同じ Firebase プロジェクトのものを使用してください。
+
+<details>
+<summary>（例）Web アプリ設定（`firebaseConfig`）</summary>
+
+Firebase コンソールの「プロジェクトの設定」→「全般」→「マイアプリ」で確認できます（操作手順は 4 章）。**JSON に似た JavaScript の設定オブジェクト**で、ダウンロード必須のファイルではありません。
+
+```js
+{
+  apiKey: "AIzaSyEXAMPLE123456789",
+  authDomain: "fcm-demo-123.firebaseapp.com",
+  projectId: "fcm-demo-123",
+  storageBucket: "fcm-demo-123.firebasestorage.app",
+  messagingSenderId: "123456789012",
+  appId: "1:123456789012:web:abcdef123456"
+}
+```
+
+受信ページの `config.js` にある `firebase` に設定します。Web アプリ設定自体は公開可能ですが、セキュリティルールの設定は別途必要です。
+
+</details>
+
+<details>
+<summary>（例）VAPID 公開鍵</summary>
+
+Firebase コンソールの「プロジェクトの設定」→「Cloud Messaging」→「ウェブプッシュ証明書」で取得します（5 章）。**1 行の文字列**で、通常はファイルではありません。
+
+```text
+BEXAMPLE123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijk
+```
+
+受信ページの `config.js` にある `vapidKey` に設定します。公開鍵は公開可能です。例示した文字列は実際の鍵として使用できません。
+
+</details>
+
+<details>
+<summary>（例）サービスアカウント鍵（JSON ファイル）</summary>
+
+Firebase コンソールの「プロジェクトの設定」→「サービス アカウント」→「新しい秘密鍵の生成」でダウンロードします（6 章）。
+
+```json
+{
+  "type": "service_account",
+  "project_id": "fcm-demo-123",
+  "private_key_id": "EXAMPLE_KEY_ID",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nEXAMPLE_PRIVATE_KEY_DATA\n-----END PRIVATE KEY-----\n",
+  "client_email": "firebase-adminsdk-example@fcm-demo-123.iam.gserviceaccount.com",
+  "client_id": "123456789012345678901",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs"
+}
+```
+
+実際に取得したファイルを `service-account.json` に改名し、Git 管理外の安全な場所に保存します。管理サーバーの `config.ini` の `FCM_SERVICE_ACCOUNT_JSON_FILE` に**そのファイルのパス**を指定します。秘密鍵は公開・共有しないでください。
+
+> **設定先の注意：** この手順書の構成では、Web アプリ設定と VAPID 公開鍵は `config.js`、サービスアカウント鍵は JSON ファイルと `config.ini` で扱います。`.env` に 3 つをまとめて記述する方式ではありません。
+
+</details>
+
 ### 1-2. 置く場所
 
 | 名前 | 使う側 | 書くファイル | 項目 |
