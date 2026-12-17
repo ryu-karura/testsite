@@ -10,7 +10,7 @@
 
 ## 設計書一覧
 
-- [凡例（色分け・穴あき記法）](docs/00-legend.md) ← **最初に読む**
+- [凡例（色分け・穴あき記法）](docs/00-legend.md)（今の文書では使っていない）
 - FCM 通知配信
   - [要求仕様書](docs/fcm-notify/requirements.md)・[調査資料](docs/fcm-notify/requirements-research.md)
   - [設計書](docs/fcm-notify/design.md)
