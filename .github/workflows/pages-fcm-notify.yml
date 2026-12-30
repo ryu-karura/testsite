@@ -1,0 +1,79 @@
+# fcm-notify の受信ページ（fcm-notify/site/）を GitHub Pages に公開する。管理サーバーは含まない。
+# 準備: Settings → Pages → Source を「GitHub Actions」にする。
+# 設定: Settings → Secrets and variables → Actions →「Variables」に次の 2 つを登録する。
+#   FIREBASE_WEB_CONFIG … Web アプリ設定（JSON）
+#   FCM_VAPID_KEY       … VAPID 鍵（公開鍵のほう）
+# どちらもブラウザに渡る値。サービスアカウント鍵は絶対に登録しない。
+# 両方とも空なら、「受け付け停止中」の表示で公開する。変数を変えたら手動で実行し直す。
+name: "Pages: fcm-notify"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fcm-notify/site/**"
+      - ".github/workflows/pages-fcm-notify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: config.js に設定を入れる
+        env:
+          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+          FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const fail = (m) => { console.log(`::error::${m}`); process.exit(1); };
+          const raw = (process.env.FIREBASE_WEB_CONFIG || '').trim();
+          const vapidKey = (process.env.FCM_VAPID_KEY || '').trim();
+          if (!raw && !vapidKey) {
+            console.log('::warning::設定の変数が空のため、「受け付け停止中」の表示で公開します');
+            process.exit(0);
+          }
+          if (!raw || !vapidKey) fail('FIREBASE_WEB_CONFIG と FCM_VAPID_KEY は両方とも登録してください');
+          let web;
+          try { web = JSON.parse(raw); } catch { fail('FIREBASE_WEB_CONFIG が JSON ではありません。項目名も " で囲んでください'); }
+          // 必要な項目だけを書き出し、ほかの値が公開されないようにする
+          const firebase = {};
+          for (const k of ['apiKey', 'projectId', 'messagingSenderId', 'appId']) {
+            if (!web?.[k] || typeof web[k] !== 'string') fail(`FIREBASE_WEB_CONFIG に ${k} がありません`);
+            firebase[k] = web[k];
+          }
+          // 公開鍵は 65 バイト（87 文字）。短い秘密鍵を間違えて公開しないように確かめる
+          if (!/^B[A-Za-z0-9_-]{86}$/.test(vapidKey)) fail('FCM_VAPID_KEY が VAPID の公開鍵（B で始まる 87 文字）ではありません');
+          fs.appendFileSync('fcm-notify/site/config.js',
+            `\nObject.assign(self.FCM_NOTIFY_CONFIG, ${JSON.stringify({ firebase, vapidKey })});\n`);
+          JS
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: fcm-notify/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
